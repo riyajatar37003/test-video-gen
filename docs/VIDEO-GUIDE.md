@@ -1,0 +1,29 @@
+# A practical director's guide
+
+## Write for a single shot
+
+Use: **subject + action + environment + camera + light + mood**.
+
+Example: "A lone cyclist rides past wet neon storefronts at night. The camera tracks beside them at walking speed; reflections ripple on the pavement. Soft blue streetlight, natural motion, cinematic realism."
+
+Avoid a full screenplay in one prompt. Multiple scene changes, competing camera directions, or instructions like "cut to" often lead to unstable images. Use separate renders for separate shots and edit them afterward.
+
+## Iterate in small steps
+
+Start with 25 frames and the default 704×480 preset; test composition before rendering 97 frames. Hold the seed fixed while adjusting one thing at a time. For image-to-video, choose a sharp reference frame with a clear subject, ample space for motion, and an aspect ratio close to the output. Describe **how the still changes**, not merely what it shows.
+
+Use the negative prompt for *specific* problems (for example "watermark, warped hands, flickering background"). Do not write a long contradictory list. CFG 3 is a good starting point; too much guidance may cause oversaturation, rigidity, or artifacts. Negative prompts in this studio run through CFG one-stage mode, **not** a faster distilled mode that ignores normal CFG.
+
+## Give voice the same care as image
+
+Record a single speaker, close to the microphone, in a quiet room. Trim to 5–15 seconds; avoid music and overlapping voices. Type the actual words in that reference sample. Write a new script that fits your clip's duration (roughly 2 seconds for 49 frames at 24 fps). Speech is layered as a voiceover; it does not animate lips. Clone only your own voice or a voice you have explicit permission to use.
+
+## When a render goes wrong
+
+- Out of memory: close heavy apps, switch to q4, shorten to 25 frames; the engine uses `--low-ram`.
+- Missing command or runtime: run `bash scripts/install-video.sh`; for narration also run `uv sync --python cpython-3.12-macos-aarch64 --extra voice`.
+- Poor motion: simplify the prompt and give the subject one specific movement.
+- Voice sounds off: improve the recording and transcript; sample quality matters more than prompt complexity.
+- Long first render: weights download before generation; check disk space and network.
+
+Sources: [LTX-2 MLX runtime](https://github.com/dgrauet/ltx-2-mlx), [MLX Audio voice cloning](https://github.com/Blaizzy/mlx-audio/blob/main/docs/guides/voice-cloning.md).

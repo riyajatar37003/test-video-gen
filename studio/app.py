@@ -1,0 +1,163 @@
+"""Small local-only UI and serialized inference job server."""
+
+from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
+from pathlib import Path
+from threading import Lock
+from uuid import uuid4
+import os
+import sys
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from PIL import Image, UnidentifiedImageError
+
+from studio.pipeline import (
+    RenderRequest, VIDEO_MODELS, VOICE_MODEL, mux_command,
+    run_command, video_command, voice_command,
+)
+
+ROOT = Path(__file__).resolve().parent.parent
+IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
+AUDIO_SUFFIXES = {".wav", ".mp3", ".m4a", ".flac"}
+
+
+async def save_upload(upload: UploadFile, folder: Path, kind: str) -> Path:
+    suffix = Path(upload.filename or "").suffix.lower()
+    allowed = IMAGE_SUFFIXES if kind == "image" else AUDIO_SUFFIXES
+    if suffix not in allowed:
+        raise HTTPException(422, f"Unsupported {kind} format. Use {', '.join(sorted(allowed))}.")
+    max_size = 12 * 1024 * 1024 if kind == "image" else 20 * 1024 * 1024
+    data = await upload.read(max_size + 1)
+    if not data or len(data) > max_size:
+        raise HTTPException(422, f"{kind.capitalize()} must be nonempty and under {max_size // 1024 // 1024} MB.")
+    if kind == "image":
+        try:
+            with Image.open(BytesIO(data)) as img:
+                img.verify()
+        except (UnidentifiedImageError, OSError) as exc:
+            raise HTTPException(422, "Invalid reference image.") from exc
+    path = folder / f"{kind}{suffix}"
+    path.write_bytes(data)
+    return path
+
+
+def create_app(data_dir: Path | None = None) -> FastAPI:
+    app = FastAPI(title="Frameforge Local")
+    app.state.data_dir = Path(data_dir or ROOT / ".data")
+    app.state.jobs = {}
+    app.state.lock = Lock()
+    app.state.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="render")
+
+    def update(job_id: str, **changes) -> None:
+        with app.state.lock:
+            app.state.jobs[job_id].update(changes)
+
+    def process(job_id: str, request: RenderRequest, script: str, reference: Path | None, transcript: str) -> None:
+        folder = app.state.data_dir / job_id
+        try:
+            runtime = Path(os.environ.get("VIDEO_RUNTIME", str(ROOT / ".runtime" / "ltx-2-mlx")))
+            if not (runtime / ".venv").is_dir():
+                raise RuntimeError("Video runtime not installed. Run ./scripts/install-video.sh first.")
+            update(job_id, status="running", stage="Generating video")
+            video = folder / "video.mp4"
+            run_command(video_command(request, video, runtime))
+            if not video.is_file():
+                raise RuntimeError("Video engine returned without creating an MP4.")
+            final = video
+            if reference:
+                update(job_id, stage="Cloning voice from reference")
+                normalized = folder / "reference.wav"
+                run_command([
+                    "ffmpeg", "-y", "-i", str(reference), "-vn", "-ac", "1",
+                    "-ar", "24000", str(normalized),
+                ], timeout=120)
+                run_command(voice_command(script, normalized, transcript, folder, sys.executable), timeout=1200)
+                clips = sorted(folder.glob("narration*.wav"))
+                if not clips:
+                    raise RuntimeError("Speech engine returned without creating a WAV file.")
+                update(job_id, stage="Adding narration")
+                final = folder / "final.mp4"
+                run_command(mux_command(video, clips[-1], final), timeout=120)
+            update(job_id, status="complete", stage="Ready", video=f"/api/jobs/{job_id}/video",
+                   audio=f"/api/jobs/{job_id}/audio" if reference else None)
+        except Exception as exc:
+            update(job_id, status="failed", stage="Failed", error=str(exc)[-3000:])
+
+    @app.get("/")
+    def index():
+        return FileResponse(ROOT / "static" / "index.html")
+
+    @app.get("/static/{filename}")
+    def static(filename: str):
+        if filename not in {"app.js", "style.css"}:
+            raise HTTPException(404)
+        return FileResponse(ROOT / "static" / filename)
+
+    @app.get("/api/models")
+    def models():
+        return {"video": VIDEO_MODELS, "voice": {"csm-1b": {"repo": VOICE_MODEL, "reference": "5-15 seconds of clean speech"}}}
+
+    @app.post("/api/jobs", status_code=202)
+    async def submit(
+        prompt: str = Form(...), negative_prompt: str = Form("blurry, distorted, watermark, text"),
+        guidance: float = Form(3.0), model: str = Form("ltx-2.3-q4"),
+        frames: int = Form(49), width: int = Form(704), height: int = Form(480),
+        seed: int = Form(42), script: str = Form(""), reference_text: str = Form(""),
+        consent: bool = Form(False), image: UploadFile | None = File(None),
+        voice: UploadFile | None = File(None),
+    ):
+        request = RenderRequest(prompt.strip(), negative_prompt.strip(), guidance, model, frames, width, height, seed)
+        try:
+            request.validate()
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        if len(script) > 1000 or len(reference_text) > 500:
+            raise HTTPException(422, "Script or reference transcript is too long.")
+        if script.strip() and (voice is None or not reference_text.strip()):
+            raise HTTPException(422, "Voice reference and its transcript are required for a narration script.")
+        if voice and not script.strip():
+            raise HTTPException(422, "Provide a narration script when uploading a voice reference.")
+        if voice and not consent:
+            raise HTTPException(422, "Confirm that you have permission to clone this voice.")
+        job_id = uuid4().hex
+        folder = app.state.data_dir / job_id
+        folder.mkdir(parents=True, exist_ok=True)
+        request.image = await save_upload(image, folder, "image") if image else None
+        reference = await save_upload(voice, folder, "voice") if voice else None
+        with app.state.lock:
+            app.state.jobs[job_id] = {"id": job_id, "status": "queued", "stage": "Waiting for GPU", "error": None}
+        app.state.executor.submit(process, job_id, request, script.strip(), reference, reference_text.strip())
+        return app.state.jobs[job_id]
+
+    @app.get("/api/jobs/{job_id}")
+    def status(job_id: str):
+        with app.state.lock:
+            job = app.state.jobs.get(job_id)
+            if job is None:
+                raise HTTPException(404, "Job not found.")
+            return dict(job)
+
+    @app.get("/api/jobs/{job_id}/video")
+    def result_video(job_id: str):
+        with app.state.lock:
+            job = app.state.jobs.get(job_id)
+        if not job or job["status"] != "complete":
+            raise HTTPException(404, "Video not ready.")
+        folder = app.state.data_dir / job_id
+        final = folder / ("final.mp4" if job["audio"] else "video.mp4")
+        return FileResponse(final, media_type="video/mp4", filename="frameforge.mp4")
+
+    @app.get("/api/jobs/{job_id}/audio")
+    def result_audio(job_id: str):
+        with app.state.lock:
+            job = app.state.jobs.get(job_id)
+        if not job or job["status"] != "complete" or not job["audio"]:
+            raise HTTPException(404, "Audio not ready.")
+        clips = sorted((app.state.data_dir / job_id).glob("narration*.wav"))
+        return FileResponse(clips[-1], media_type="audio/wav", filename="narration.wav")
+
+    return app
+
+
+app = create_app()
