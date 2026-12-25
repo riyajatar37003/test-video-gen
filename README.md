@@ -15,6 +15,8 @@ bash scripts/run.sh
 
 Open http://127.0.0.1:8000 . The first render fetches only the weights needed by the one-stage pipeline; allow ample free disk space and time. Do not expose this local server to a network: it has no user authentication. With 24 GB unified memory, start at 704x480, 25 or 49 frames, q4, and close other memory-heavy applications. Renders may take several minutes or longer depending on chip and settings.
 
+To download and save weights **before** submitting a render, run `bash scripts/download-model.sh ltx-2.3-q4`. It shows file progress in the terminal and caches both the selected q4 files and the shared Gemma text encoder. See [Downloading and storing models](docs/MODELS.md) for exact cache and output locations, estimated sizes, resume/offline steps, and external-SSD setup.
+
 To enable narrated voice cloning (optional):
 
 ```bash
@@ -30,7 +32,7 @@ Upload a clean **5–15 second** voice sample and provide its exact transcript, 
 | --- | --- | --- | --- | --- |
 | Default video | [LTX-2.3 MLX q4](https://huggingface.co/dgrauet/ltx-2.3-mlx-q4) `dgrauet/ltx-2.3-mlx-q4` | Text or image + prompt | ~20 GB selected weights + ~8 GB shared Gemma encoder | Recommended; supports negative prompt + CFG in one-stage mode |
 | Optional video | [LTX-2.3 MLX q8](https://huggingface.co/dgrauet/ltx-2.3-mlx-q8) `dgrauet/ltx-2.3-mlx-q8` | Text or image + prompt | ~29 GB selected weights + ~8 GB shared Gemma encoder | Possible with `--low-ram`, but q4 is safer and 32 GB+ is preferable |
-| Optional voice | [CSM-1B](https://huggingface.co/mlx-community/csm-1b) `mlx-community/csm-1b` | Short voice reference + transcript + script | Varies | Run after video; no simultaneous models |
+| Optional voice | [CSM-1B](https://huggingface.co/mlx-community/csm-1b) `mlx-community/csm-1b` | Short voice reference + transcript + script | ~6.2 GB | Run after video; no simultaneous models |
 
 These are the models **selectable in this UI**, not an exhaustive list of models the underlying runtimes can load. This app downloads selected one-stage files, not the complete q4 (~60 GB) or q8 (~88 GB) repositories. Other interesting but **not wired into this app** options include [Wan2.1 T2V 1.3B in MLX](https://github.com/ml-explore/mlx-examples/tree/main/video/wan2.1) (text only at a practical 24 GB size) and LTX-2.5 q4 (larger download). LTX's distilled generation is faster but lacks normal CFG; this app deliberately uses `--one-stage` so the negative prompt and guidance controls actually work. CFG guidance default is 3.0. The q4 pack prioritizes fitting in memory over maximum quality.
 
