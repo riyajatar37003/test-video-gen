@@ -17,5 +17,5 @@ def test_toolkit_submission_only_stages_worker_code(tmp_path):
     )
     assert result.stdout.splitlines() == [
         "a100_worker/__init__.py", "a100_worker/app.py",
-        "a100_worker/inference.py", "requirements.txt",
+        "a100_worker/inference.py", "a100_worker/requirements.txt",
     ]
