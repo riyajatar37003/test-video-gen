@@ -48,18 +48,9 @@ These are the models **selectable in this UI**, not an exhaustive list of models
 
 See [Video director guide](docs/VIDEO-GUIDE.md) or invoke the included [video-director skill](.claude/skills/video-director/SKILL.md) in a compatible assistant. The UI is intentionally limited to one render at a time to avoid unified-memory contention.
 
-### Corporate TLS certificates
+### Download interruptions
 
-If the first render fails with `CERTIFICATE_VERIFY_FAILED` on a managed Mac, Python's bundled CA list may not contain the company's trusted inspection certificate even though Safari and `curl` work. Do **not** disable TLS verification. Export your company's trusted root from the macOS System keychain into a local bundle (replace `Zscaler` with the actual certificate name):
-
-```bash
-cat "$(uv run --project .runtime/ltx-2-mlx --python cpython-3.12-macos-aarch64 --no-sync python -m certifi)" > .runtime/ca-bundle.pem
-security find-certificate -a -c 'Zscaler' -p /Library/Keychains/System.keychain >> .runtime/ca-bundle.pem
-bash scripts/run.sh  # automatically uses the bundle if present
-```
-
-The exported bundle is ignored by Git. Only add a certificate your organization trusts.
-On unreliable connections, a partially downloaded model can be resumed by clicking **Generate my scene** again; the app uses longer download timeouts and two concurrent file downloads.
+On unreliable connections, a partially downloaded model can be resumed by clicking **Generate my scene** again or rerunning `bash scripts/download-model.sh ltx-2.3-q4`. The app uses longer download timeouts and two concurrent file downloads.
 
 ## Development
 

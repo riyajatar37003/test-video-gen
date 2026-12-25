@@ -18,10 +18,6 @@ if [ ! -x "$RUNTIME/.venv/bin/python" ]; then
   echo "Video runtime missing. Run bash scripts/install-video.sh first." >&2
   exit 1
 fi
-if [ -z "${SSL_CERT_FILE:-}" ] && [ -f "$ROOT/.runtime/ca-bundle.pem" ]; then
-  export SSL_CERT_FILE="$ROOT/.runtime/ca-bundle.pem"
-fi
-export HF_HUB_DISABLE_XET="${HF_HUB_DISABLE_XET:-1}"
 export HF_HUB_DOWNLOAD_TIMEOUT="${HF_HUB_DOWNLOAD_TIMEOUT:-120}"
 export HF_HUB_ETAG_TIMEOUT="${HF_HUB_ETAG_TIMEOUT:-60}"
 
