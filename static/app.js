@@ -2,6 +2,7 @@ const form = document.querySelector("#render-form");
 const button = document.querySelector("#generate");
 const stage = document.querySelector("#stage-content");
 const results = document.querySelector("#result-area");
+const downloadMeter = document.querySelector("#download-meter");
 const imageInput = document.querySelector("#image");
 let previewUrl;
 
@@ -47,13 +48,24 @@ document.querySelector("#voice").addEventListener("change", (event) => {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+function showDownload(download) {
+  downloadMeter.hidden = !download;
+  if (!download) return;
+  for (const [type, estimated] of [["video", download.video_estimated_bytes], ["text", download.text_estimated_bytes]]) {
+    const cached = download[`${type}_cached_bytes`];
+    document.querySelector(`#${type}-size`).textContent =
+      `${(cached / 1e9).toFixed(1)} / ~${(estimated / 1e9).toFixed(1)} GB`;
+    document.querySelector(`#${type}-progress`).value = Math.min(100, cached / estimated * 100);
+  }
+}
+
 async function poll(id) {
   while (true) {
-    await sleep(2000);
     const response = await fetch(`/api/jobs/${id}`);
     if (!response.ok) throw new Error("Couldn't read render status.");
     const job = await response.json();
     results.textContent = `${job.status.toUpperCase()} / ${job.stage}`;
+    showDownload(job.download);
     if (job.status === "failed") throw new Error(job.error || "Generation failed.");
     if (job.status === "complete") {
       stage.replaceChildren();
@@ -76,7 +88,18 @@ async function poll(id) {
       }
       return;
     }
+    await sleep(2000);
   }
+}
+
+const savedJob = new URLSearchParams(location.search).get("job") || localStorage.getItem("frameforge-job");
+if (savedJob) {
+  results.textContent = "RECONNECTING / Looking up your render";
+  poll(savedJob).catch((error) => {
+    results.textContent = `ERROR / ${error.message}`;
+    results.classList.add("error");
+    localStorage.removeItem("frameforge-job");
+  });
 }
 
 form.addEventListener("submit", async (event) => {
@@ -93,12 +116,15 @@ form.addEventListener("submit", async (event) => {
     const response = await fetch("/api/jobs", { method: "POST", body: data });
     const job = await response.json();
     if (!response.ok) throw new Error(typeof job.detail === "string" ? job.detail : "Check your inputs.");
+    localStorage.setItem("frameforge-job", job.id);
+    history.replaceState(null, "", `?job=${job.id}`);
     await poll(job.id);
   } catch (error) {
     results.textContent = `ERROR / ${error.message}`;
     results.classList.add("error");
     stage.innerHTML = '<div class="aperture">✳</div><span class="standby">TAKE TWO?</span><small>Adjust your settings and try again.</small>';
   } finally {
+    localStorage.removeItem("frameforge-job");
     button.disabled = false;
     button.querySelector("span").textContent = "Generate my scene";
   }

@@ -22,6 +22,21 @@ IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
 AUDIO_SUFFIXES = {".wav", ".mp3", ".m4a", ".flac"}
 
 
+def cached_model_bytes(repo: str) -> int:
+    hub = Path(os.environ.get("HF_HUB_CACHE", str(Path(os.environ.get("HF_HOME", Path.home() / ".cache" / "huggingface")) / "hub")))
+    blobs = hub / f"models--{repo.replace('/', '--')}" / "blobs"
+    if not blobs.is_dir():
+        return 0
+    total = 0
+    for blob in blobs.iterdir():
+        try:
+            if blob.is_file() and not blob.is_symlink():
+                total += blob.stat().st_size
+        except FileNotFoundError:
+            continue  # A completed download can rename its blob during this scan.
+    return total
+
+
 async def save_upload(upload: UploadFile, folder: Path, kind: str) -> Path:
     suffix = Path(upload.filename or "").suffix.lower()
     allowed = IMAGE_SUFFIXES if kind == "image" else AUDIO_SUFFIXES
@@ -130,7 +145,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         request.image = await save_upload(image, folder, "image") if image else None
         reference = await save_upload(voice, folder, "voice") if voice else None
         with app.state.lock:
-            app.state.jobs[job_id] = {"id": job_id, "status": "queued", "stage": "Waiting for GPU", "error": None}
+            app.state.jobs[job_id] = {"id": job_id, "status": "queued", "stage": "Waiting for GPU", "model": model, "error": None}
         app.state.executor.submit(process, job_id, request, script.strip(), reference, reference_text.strip())
         return app.state.jobs[job_id]
 
@@ -140,7 +155,15 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             job = app.state.jobs.get(job_id)
             if job is None:
                 raise HTTPException(404, "Job not found.")
-            return dict(job)
+            result = dict(job)
+        if result["status"] in ("queued", "running") and result.get("model") in VIDEO_MODELS:
+            result["download"] = {
+                "video_cached_bytes": cached_model_bytes(VIDEO_MODELS[result["model"]]["repo"]),
+                "video_estimated_bytes": 19_500_000_000 if result["model"] == "ltx-2.3-q4" else 28_800_000_000,
+                "text_cached_bytes": cached_model_bytes("mlx-community/gemma-3-12b-it-4bit"),
+                "text_estimated_bytes": 8_000_000_000,
+            }
+        return result
 
     @app.get("/api/jobs/{job_id}/video")
     def result_video(job_id: str):

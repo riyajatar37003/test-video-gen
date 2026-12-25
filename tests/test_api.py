@@ -28,3 +28,21 @@ def test_unknown_job_is_not_a_file_browser(tmp_path):
     with TestClient(create_app(tmp_path)) as client:
         assert client.get("/api/jobs/../../etc/passwd").status_code in (404, 422)
         assert client.get("/api/jobs/unknown").status_code == 404
+
+
+def test_job_status_reports_cached_model_bytes(tmp_path, monkeypatch):
+    cache = tmp_path / "hub" / "models--dgrauet--ltx-2.3-mlx-q4" / "blobs"
+    cache.mkdir(parents=True)
+    (cache / "partial.incomplete").write_bytes(b"12345")
+    (cache / "completed").write_bytes(b"123")
+    monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path / "hub"))
+    app = create_app(tmp_path / "jobs")
+    app.state.jobs["sample"] = {
+        "id": "sample", "status": "running", "stage": "Downloading model weights",
+        "model": "ltx-2.3-q4", "error": None,
+    }
+    with TestClient(app) as client:
+        download = client.get("/api/jobs/sample").json()["download"]
+    assert download["video_cached_bytes"] == 8
+    assert download["video_estimated_bytes"] > 8
+    assert download["text_cached_bytes"] == 0
