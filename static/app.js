@@ -76,7 +76,7 @@ async function poll(id) {
       stage.append(player);
       const download = document.createElement("a");
       download.href = job.video;
-      download.textContent = "Download video ↗";
+      download.textContent = job.lip_sync ? "Download lip-synced video ↗" : "Download video ↗";
       download.className = "download-link";
       results.replaceChildren(download);
       if (job.audio) {

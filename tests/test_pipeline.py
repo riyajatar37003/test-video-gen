@@ -2,7 +2,10 @@ from pathlib import Path
 
 import pytest
 
-from studio.pipeline import RenderRequest, model_download_command, model_files, video_command, voice_command, mux_command
+from studio.pipeline import (
+    RenderRequest, lipdub_command, lipdub_download_command, lipdub_lora_download_command,
+    model_download_command, model_files, mux_command, video_command, voice_command,
+)
 
 
 def test_video_command_uses_cfg_for_negative_prompt_and_reference_image(tmp_path):
@@ -57,6 +60,38 @@ def test_voice_command_uses_reference_and_text_without_shell(tmp_path):
     assert command[command.index("--ref_audio") + 1] == str(tmp_path / "voice.wav")
     assert command[command.index("--ref_text") + 1] == "Reference words"
     assert command[command.index("--text") + 1] == "Say hello"
+
+
+def test_lipdub_download_adds_only_required_weights_to_existing_snapshot(tmp_path):
+    runtime = tmp_path / "ltx-2-mlx"
+    snapshot = tmp_path / "snapshots" / ("f" * 40)
+    snapshot.mkdir(parents=True)
+    model = tmp_path / "models" / "ltx-2.3-q4"
+    model.parent.mkdir()
+    model.symlink_to(snapshot, target_is_directory=True)
+
+    command = lipdub_download_command("ltx-2.3-q4", runtime)
+    assert command[command.index("--revision") + 1] == "f" * 40
+    assert command[command.index("--destination") + 1] == str(model)
+    assert "transformer-distilled-1.1.safetensors" in command
+    assert "spatial_upscaler_x2_v1_1.safetensors" in command
+    assert "spatial_upscaler_x2_v1_1_config.json" in command
+    assert "ltx-2.3-22b-distilled-lora-384.safetensors" not in command
+
+
+def test_lipdub_uses_reference_video_and_gated_lora(tmp_path):
+    runtime = tmp_path / "ltx-2-mlx"
+    command = lipdub_command(
+        "A person speaks", tmp_path / "dub-reference.mp4", tmp_path / "lipdub.mp4",
+        runtime, "ltx-2.3-q4", 512, 320, 5,
+    )
+    assert command[command.index("--reference-video") + 1] == str(tmp_path / "dub-reference.mp4")
+    assert command[command.index("--model") + 1] == str(tmp_path / "models" / "ltx-2.3-q4")
+    assert command[command.index("--lora") + 1] == str(
+        tmp_path / "models" / "lipdub-lora" / "ltx-2.3-22b-ic-lora-dubit-0.9.safetensors"
+    )
+    assert "--low-ram" in command
+    assert lipdub_lora_download_command(runtime)[-1] == "ltx-2.3-22b-ic-lora-dubit-0.9.safetensors"
 
 
 def test_mux_keeps_full_video_when_narration_is_short(tmp_path):

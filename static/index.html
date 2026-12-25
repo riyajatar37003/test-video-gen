@@ -56,6 +56,8 @@
           <div class="field"><label for="voice">Voice sample</label><label class="file-picker" for="voice"><span class="file-icon">♫</span><span id="voice-label">Add a voice clip <small>5–15 sec, clean speech · max 20 MB</small></span></label><input type="file" id="voice" name="voice" accept=".wav,.mp3,.m4a,.flac,audio/*"></div>
           <div class="field"><label for="reference_text">Words in that clip</label><input id="reference_text" name="reference_text" maxlength="500" placeholder="Exact transcript of sample"></div>
         </div>
+        <label class="consent"><input type="checkbox" id="lip_sync" name="lip_sync" value="true"><span>Lip-sync the generated character to the cloned speech <small>EXPERIMENTAL · extra weights + gated LoRA required · visible speaking face recommended</small></span></label>
+        <p class="field-hint">Needs ~21 GB extra with q4 (more with q8) and a <a href="https://huggingface.co/Lightricks/LTX-2.3-22b-IC-LoRA-DubIt" target="_blank" rel="noopener">LipDub license ↗</a>. Match the script to the clip length.</p>
         <label class="consent"><input type="checkbox" id="consent" name="consent" value="true"><span>I own this voice or have the speaker's permission to clone it.</span></label>
         <button class="generate" id="generate" type="submit"><span>Generate my scene</span><span class="button-arrow">↗</span></button>
         <p class="footnote">First run downloads model weights. Renders can take many minutes; keep this tab open to watch progress.</p>

@@ -36,3 +36,14 @@ def test_does_not_retry_non_network_errors(tmp_path):
     with pytest.raises(ValueError, match="invalid repository"):
         download_snapshot("bad/model", ["config.json"], fetch=unauthorized, pause=lambda _: None)
     assert len(attempts) == 1
+
+
+def test_lipdub_extra_files_use_the_existing_model_revision(tmp_path):
+    calls = []
+
+    def fetch(**kwargs):
+        calls.append(kwargs)
+        return str(tmp_path)
+
+    download_snapshot("example/model", ["upscaler.safetensors"], revision="f" * 40, fetch=fetch)
+    assert calls[0]["revision"] == "f" * 40

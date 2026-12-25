@@ -26,6 +26,13 @@ VIDEO_MODELS = {
     },
 }
 VOICE_MODEL = "mlx-community/csm-1b"
+LIPDUB_LORA_REPO = "Lightricks/LTX-2.3-22b-IC-LoRA-DubIt"
+LIPDUB_LORA_FILE = "ltx-2.3-22b-ic-lora-dubit-0.9.safetensors"
+LIPDUB_FILES = (
+    "transformer-distilled-1.1.safetensors",
+    "spatial_upscaler_x2_v1_1.safetensors",
+    "spatial_upscaler_x2_v1_1_config.json",
+)
 
 
 def model_files() -> tuple[str, ...]:
@@ -41,6 +48,31 @@ def model_download_command(model: str, runtime: Path) -> list[str]:
         "--repo", VIDEO_MODELS[model]["repo"],
         "--destination", str(runtime.parent / "models" / model),
         "--files", *ONE_STAGE_FILES,
+    ]
+
+
+def lipdub_download_command(model: str, runtime: Path) -> list[str]:
+    if model not in VIDEO_MODELS:
+        raise ValueError("Unsupported model.")
+    destination = runtime.parent / "models" / model
+    if not destination.is_dir():
+        raise ValueError("Download the video model before lip sync weights.")
+    return [
+        "uv", "run", "--project", str(runtime), "--python", "cpython-3.12-macos-aarch64",
+        "--no-sync", "python", str(Path(__file__).with_name("download_model.py")),
+        "--repo", VIDEO_MODELS[model]["repo"],
+        "--destination", str(destination), "--revision", destination.resolve().name,
+        "--files", *LIPDUB_FILES,
+    ]
+
+
+def lipdub_lora_download_command(runtime: Path) -> list[str]:
+    return [
+        "uv", "run", "--project", str(runtime), "--python", "cpython-3.12-macos-aarch64",
+        "--no-sync", "python", str(Path(__file__).with_name("download_model.py")),
+        "--repo", LIPDUB_LORA_REPO,
+        "--destination", str(runtime.parent / "models" / "lipdub-lora"),
+        "--files", LIPDUB_LORA_FILE,
     ]
 
 
@@ -102,6 +134,23 @@ def voice_command(text: str, reference: Path, reference_text: str, output_dir: P
         "--ref_audio", str(reference), "--ref_text", reference_text,
         "--output_path", str(output_dir), "--file_prefix", "narration",
         "--join_audio",
+    ]
+
+
+def lipdub_command(
+    prompt: str, reference: Path, output: Path, runtime: Path,
+    model: str, width: int, height: int, seed: int,
+) -> list[str]:
+    if model not in VIDEO_MODELS:
+        raise ValueError("Unsupported model.")
+    return [
+        "uv", "run", "--project", str(runtime), "--python", "cpython-3.12-macos-aarch64",
+        "--no-sync", "ltx-2-mlx", "lipdub",
+        "--model", str(runtime.parent / "models" / model),
+        "--prompt", prompt, "--reference-video", str(reference),
+        "--lora", str(runtime.parent / "models" / "lipdub-lora" / LIPDUB_LORA_FILE), "1.0",
+        "--width", str(width), "--height", str(height), "--seed", str(seed),
+        "--low-ram", "--output", str(output),
     ]
 
 

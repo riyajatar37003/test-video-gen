@@ -5,6 +5,7 @@ from io import BytesIO
 from pathlib import Path
 from threading import Lock
 from uuid import uuid4
+import importlib.util
 import os
 import sys
 
@@ -13,8 +14,9 @@ from fastapi.responses import FileResponse
 from PIL import Image, UnidentifiedImageError
 
 from studio.pipeline import (
-    RenderRequest, VIDEO_MODELS, VOICE_MODEL, model_download_command,
-    mux_command, run_command, video_command, voice_command,
+    LIPDUB_FILES, LIPDUB_LORA_FILE, LIPDUB_LORA_REPO, RenderRequest, VIDEO_MODELS, VOICE_MODEL,
+    lipdub_command, lipdub_download_command, lipdub_lora_download_command,
+    model_download_command, mux_command, run_command, video_command, voice_command,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -68,16 +70,39 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         with app.state.lock:
             app.state.jobs[job_id].update(changes)
 
-    def process(job_id: str, request: RenderRequest, script: str, reference: Path | None, transcript: str) -> None:
+    def process(
+        job_id: str, request: RenderRequest, script: str, reference: Path | None,
+        transcript: str, lip_sync: bool,
+    ) -> None:
         folder = app.state.data_dir / job_id
         try:
             runtime = Path(os.environ.get("VIDEO_RUNTIME", str(ROOT / ".runtime" / "ltx-2-mlx")))
             if not (runtime / ".venv").is_dir():
                 raise RuntimeError("Video runtime not installed. Run ./scripts/install-video.sh first.")
+            if reference and importlib.util.find_spec("mlx_audio") is None:
+                raise RuntimeError(
+                    "Voice runtime not installed. Run uv sync --python cpython-3.12-macos-aarch64 --extra voice."
+                )
             model_dir = runtime.parent / "models" / request.model
             if not model_dir.is_dir():
                 update(job_id, status="running", stage="Downloading model weights")
                 run_command(model_download_command(request.model, runtime), timeout=7200)
+            if lip_sync:
+                if not (runtime.parent / "models" / "lipdub-lora" / LIPDUB_LORA_FILE).is_file():
+                    update(job_id, status="running", stage="Downloading LipDub LoRA (license required)")
+                    try:
+                        run_command(lipdub_lora_download_command(runtime), timeout=7200)
+                    except RuntimeError as exc:
+                        if "GatedRepoError" in str(exc) or "403" in str(exc) or "401" in str(exc):
+                            raise RuntimeError(
+                                "LipDub LoRA is gated: accept its license at "
+                                "https://huggingface.co/Lightricks/LTX-2.3-22b-IC-LoRA-DubIt "
+                                "and sign in with `hf auth login`, then start a new render."
+                            ) from exc
+                        raise
+                if not all((model_dir / filename).is_file() for filename in LIPDUB_FILES):
+                    update(job_id, status="running", stage="Downloading lip sync weights")
+                    run_command(lipdub_download_command(request.model, runtime), timeout=7200)
             update(job_id, status="running", stage="Generating video")
             video = folder / "video.mp4"
             run_command(video_command(request, video, runtime))
@@ -95,9 +120,24 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 clips = sorted(folder.glob("narration*.wav"))
                 if not clips:
                     raise RuntimeError("Speech engine returned without creating a WAV file.")
-                update(job_id, stage="Adding narration")
                 final = folder / "final.mp4"
-                run_command(mux_command(video, clips[-1], final), timeout=120)
+                if lip_sync:
+                    update(job_id, stage="Preparing lip sync reference")
+                    dubbed_reference = folder / "dub-reference.mp4"
+                    run_command(mux_command(video, clips[-1], dubbed_reference), timeout=120)
+                    update(job_id, stage="Lip-syncing video")
+                    lipdub_video = folder / "lipdub.mp4"
+                    run_command(lipdub_command(
+                        request.prompt, dubbed_reference, lipdub_video, runtime,
+                        request.model, request.width, request.height, request.seed,
+                    ), timeout=7200)
+                    if not lipdub_video.is_file():
+                        raise RuntimeError("LipDub returned without creating an MP4.")
+                    update(job_id, stage="Adding original cloned narration")
+                    run_command(mux_command(lipdub_video, clips[-1], final), timeout=120)
+                else:
+                    update(job_id, stage="Adding narration")
+                    run_command(mux_command(video, clips[-1], final), timeout=120)
             update(job_id, status="complete", stage="Ready", video=f"/api/jobs/{job_id}/video",
                    audio=f"/api/jobs/{job_id}/audio" if reference else None)
         except Exception as exc:
@@ -115,7 +155,11 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
 
     @app.get("/api/models")
     def models():
-        return {"video": VIDEO_MODELS, "voice": {"csm-1b": {"repo": VOICE_MODEL, "reference": "5-15 seconds of clean speech"}}}
+        return {
+            "video": VIDEO_MODELS,
+            "voice": {"csm-1b": {"repo": VOICE_MODEL, "reference": "5-15 seconds of clean speech"}},
+            "lip_sync": {"dub-it": {"repo": LIPDUB_LORA_REPO, "gated": True, "experimental": True}},
+        }
 
     @app.post("/api/jobs", status_code=202)
     async def submit(
@@ -123,6 +167,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         guidance: float = Form(3.0), model: str = Form("ltx-2.3-q4"),
         frames: int = Form(49), width: int = Form(704), height: int = Form(480),
         seed: int = Form(42), script: str = Form(""), reference_text: str = Form(""),
+        lip_sync: bool = Form(False),
         consent: bool = Form(False), image: UploadFile | None = File(None),
         voice: UploadFile | None = File(None),
     ):
@@ -133,6 +178,8 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             raise HTTPException(422, str(exc)) from exc
         if len(script) > 1000 or len(reference_text) > 500:
             raise HTTPException(422, "Script or reference transcript is too long.")
+        if lip_sync and (voice is None or not script.strip() or not reference_text.strip()):
+            raise HTTPException(422, "Lip sync requires a voice sample, transcript, and words to speak.")
         if script.strip() and (voice is None or not reference_text.strip()):
             raise HTTPException(422, "Voice reference and its transcript are required for a narration script.")
         if voice and not script.strip():
@@ -145,8 +192,11 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         request.image = await save_upload(image, folder, "image") if image else None
         reference = await save_upload(voice, folder, "voice") if voice else None
         with app.state.lock:
-            app.state.jobs[job_id] = {"id": job_id, "status": "queued", "stage": "Waiting for GPU", "model": model, "error": None}
-        app.state.executor.submit(process, job_id, request, script.strip(), reference, reference_text.strip())
+            app.state.jobs[job_id] = {
+                "id": job_id, "status": "queued", "stage": "Waiting for GPU",
+                "model": model, "lip_sync": lip_sync, "error": None,
+            }
+        app.state.executor.submit(process, job_id, request, script.strip(), reference, reference_text.strip(), lip_sync)
         return app.state.jobs[job_id]
 
     @app.get("/api/jobs/{job_id}")

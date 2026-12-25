@@ -7,7 +7,7 @@ description: Help plan concise local text-to-video or image-to-video shots, tune
 
 ## Before generating
 
-Ask for the subject, one intended action, visual mood, and whether a reference image or voiceover is available. Never invent consent to clone a speaker. Do not claim lip sync is available.
+Ask for the subject, one intended action, visual mood, and whether a reference image or consented voice sample is available. Never invent consent to clone a speaker. Lip sync is experimental and requires a gated LoRA and extra weights; do not imply it was verified on a 24 GB Mac.
 
 ## Draft the shot
 
@@ -15,6 +15,6 @@ Produce one 1–3 sentence prompt with subject, motion, environment, camera move
 
 ## Iterate
 
-If motion is poor, simplify action. If the image wanders, use a sharper first frame or slightly raise CFG (avoid extreme values). If memory is tight, shorten the clip before changing quality. For narration ask for 5–15 seconds of clean, consented voice and the exact reference transcript. Match script length to clip duration; explain that voice is overlaid, not lip-synced.
+If motion is poor, simplify action. If the image wanders, use a sharper first frame or slightly raise CFG (avoid extreme values). If memory is tight, shorten the clip before changing quality. For narration ask for 5–15 seconds of clean, consented voice and the exact reference transcript. Match script length to clip duration. Explain that the default narration is voiceover; the optional Lip-sync pass is experimental, slow, and works best with a clearly visible speaking face.
 
 For full constraints and examples see [the director guide](../../../docs/VIDEO-GUIDE.md).
