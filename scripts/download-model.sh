@@ -7,10 +7,10 @@ OPTION="${2:-}"
 
 case "$MODEL" in
   ltx-2.3-q4|ltx-2.3-q8) ;;
-  *) echo "Usage: bash scripts/download-model.sh [ltx-2.3-q4|ltx-2.3-q8] [--lip-sync]" >&2; exit 2 ;;
+  *) echo "Usage: bash scripts/download-model.sh [ltx-2.3-q4|ltx-2.3-q8] [--voice|--lip-sync]" >&2; exit 2 ;;
 esac
-if [ "$#" -gt 2 ] || { [ -n "$OPTION" ] && [ "$OPTION" != "--lip-sync" ]; }; then
-  echo "Usage: bash scripts/download-model.sh [ltx-2.3-q4|ltx-2.3-q8] [--lip-sync]" >&2
+if [ "$#" -gt 2 ] || { [ -n "$OPTION" ] && [ "$OPTION" != "--voice" ] && [ "$OPTION" != "--lip-sync" ]; }; then
+  echo "Usage: bash scripts/download-model.sh [ltx-2.3-q4|ltx-2.3-q8] [--voice|--lip-sync]" >&2
   exit 2
 fi
 
@@ -53,7 +53,8 @@ if option == "--lip-sync":
     if not all((destination / name).is_file() for name in LIPDUB_FILES):
         print("Downloading extra LipDub transformer and upscaler...", flush=True)
         subprocess.run(lipdub_download_command(model, runtime), check=True)
+if option in ("--voice", "--lip-sync"):
     print("Checking voice cloning weights...", flush=True)
     voice = download_snapshot(VOICE_MODEL, ["*"])
-    print(f"Lip sync weights ready. Voice model cached at {voice}", flush=True)
+    print(f"Voice model ready at {voice}", flush=True)
 PY

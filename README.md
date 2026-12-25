@@ -2,40 +2,76 @@
 
 An on-device video + narrated-voice studio for Apple Silicon Macs. Text-to-video and reference-image-to-video use the MLX LTX-2.3 engine. The optional short-clip voice cloning path uses MLX Audio CSM-1B; an experimental LipDub option can then animate a speaking character to that voice. The UI exposes a negative prompt, classifier-free guidance (CFG), seed, reference image, and narration. Files stay on your Mac; model weights are downloaded from Hugging Face on first use.
 
-## Get started (24 GB Apple Silicon)
+## Set up on a 24 GB Apple Silicon Mac
 
-Requires macOS on M-series hardware, `git`, `uv`, `ffmpeg`, Python 3.12, internet for initial weights, and at least **35 GB of free disk** for the default one-stage video weights (~20 GB) plus their separate Gemma text encoder (~8 GB), cache, and outputs (more for the optional voice model). Models may have separate license/use conditions; review their model cards before commercial use.
+This runs on an **M-series Mac, not an Intel Mac**. You need internet for the first download, `git`, `uv`, `ffmpeg`, and free **disk** space (separate from 24 GB unified memory). Budget at least **35 GB free for video**, **42 GB for video + cloned voice**, or **60 GB for video + voice + experimental lip sync**, including cache and output headroom. Check with `df -h .` before starting. Model licenses may restrict use; review the linked model cards.
 
-```bash
-brew install ffmpeg uv             # if not already installed
-uv sync --python cpython-3.12-macos-aarch64   # arm64, not Rosetta/x86_64
-bash scripts/install-video.sh     # clones & installs upstream MLX video engine
-bash scripts/run.sh
-```
+### 1. Install the app and video runtime
 
-Open http://127.0.0.1:8000 . The first render fetches only the weights needed by the one-stage pipeline; allow ample free disk space and time. Do not expose this local server to a network: it has no user authentication. With 24 GB unified memory, start at 704x480, 25 or 49 frames, q4, and close other memory-heavy applications. Renders may take several minutes or longer depending on chip and settings.
-
-To download and save weights **before** submitting a render, run `bash scripts/download-model.sh ltx-2.3-q4`. It shows file progress in the terminal and caches both the selected q4 files and the shared Gemma text encoder. See [Downloading and storing models](docs/MODELS.md) for exact cache and output locations, estimated sizes, resume/offline steps, and external-SSD setup. Lip sync needs substantially more storage and a separate gated model license; it is not part of the default download.
-
-To enable narrated voice cloning (optional):
+From a fresh terminal, install [Homebrew](https://brew.sh/) if needed. If `git` is missing, install Apple's command-line tools with `xcode-select --install`. Then:
 
 ```bash
+git clone https://github.com/riyajatar37003/test-video-gen.git frameforge-local
+cd frameforge-local
+brew install uv ffmpeg
 uv sync --python cpython-3.12-macos-aarch64 --extra voice
+bash scripts/install-video.sh
+```
+
+If you already have this repo locally, **skip `git clone`** and run the remaining commands from its root. The `--extra voice` install adds MLX Audio/CSM support; it does not download model weights. `install-video.sh` installs the MLX video engine, also without weights. `uv` selects arm64 Python 3.12; do not use an x86_64/Rosetta Python.
+
+### 2. Download the q4 video model and Gemma encoder
+
+```bash
+bash scripts/download-model.sh ltx-2.3-q4
+```
+
+This downloads only the required one-stage files from `dgrauet/ltx-2.3-mlx-q4` (**~19.5 GB**) and the shared `mlx-community/gemma-3-12b-it-4bit` text encoder (**~8 GB**). It shows per-file progress in the terminal. Both are **required** for text-to-video and image-to-video; the video weights are saved to Hugging Face's cache and linked at `.runtime/models/ltx-2.3-q4`, while Gemma stays in its cache. The same weights are reused for future renders.
+
+### 3. Download the voice-cloning model
+
+```bash
+bash scripts/download-model.sh ltx-2.3-q4 --voice
+```
+
+This reuses the video and Gemma files from step 2 and downloads `mlx-community/csm-1b` (**~6.2 GB**) for voice cloning. In the UI, supply a clean **5–15 second** audio sample, its exact spoken transcript, and the new text to speak. Use your own voice or get the speaker's permission. Without lip sync, the generated speech is added as a **voiceover**; it does not animate the character's mouth.
+
+### 4. Download the LipDub models for lip sync
+
+Lip sync is a separate, **experimental** pass. First [accept the Dub-It LoRA license](https://huggingface.co/Lightricks/LTX-2.3-22b-IC-LoRA-DubIt) in your Hugging Face account, then authenticate and download:
+
+```bash
+uv run --python cpython-3.12-macos-aarch64 --extra voice hf auth login
+bash scripts/download-model.sh ltx-2.3-q4 --lip-sync
+```
+
+The `--lip-sync` command reuses steps 2–3 and adds the gated `Lightricks/LTX-2.3-22b-IC-LoRA-DubIt` LoRA (**~2.5 GB**), a distilled video transformer (**~11.3 GB**), and a spatial upscaler (**~1 GB**). If you skipped step 3, it downloads CSM-1B too. Accepting the license shares your Hugging Face account details with the model publisher; the app cannot do this for you. You need **~21 GB additional free disk after steps 2–3** for weights, intermediate files, and headroom. On this Mac there were only ~19 GiB free after the q4 render, so the LipDub weights were **not downloaded or tested end to end**. The UI checkbox requires a consented voice sample, transcript, and short script; use a shot with a visible speaking face. A license error stops the job rather than silently delivering an unsynced voiceover.
+
+### 5. Check saved models, then start the UI
+
+```bash
+ls -l .runtime/models/
+du -sh ~/.cache/huggingface/hub/models--dgrauet--ltx-2.3-mlx-q4
+du -sh ~/.cache/huggingface/hub/models--mlx-community--gemma-3-12b-it-4bit
+du -sh ~/.cache/huggingface/hub/models--mlx-community--csm-1b
 bash scripts/run.sh
 ```
 
-Upload a clean **5–15 second** voice sample and provide its exact transcript, plus the text to speak. Obtain the speaker's permission first. By default, the app replaces model audio with the narrated track and pads short narration with silence to keep the full video: this is a **voiceover, not lip sync**. For a character with a visible speaking face, the optional **Lip-sync** checkbox runs a separate experimental two-stage LipDub pass using that cloned speech. The extra q4 weights (~12.3 GB), gated [Dub-It LoRA](https://huggingface.co/Lightricks/LTX-2.3-22b-IC-LoRA-DubIt) (~2.5 GB), and voice model (~6.2 GB) require about **21 GB of additional disk** beyond the default q4/Gemma setup. Accept the LoRA's license yourself on Hugging Face, run `uv run --python cpython-3.12-macos-aarch64 --extra voice hf auth login`, then use `bash scripts/download-model.sh ltx-2.3-q4 --lip-sync` to prefetch. Allow more than 21 GB for outputs and download overhead. LipDub on this 24 GB Mac has **not been verified end to end**; see [the model guide](docs/MODELS.md#optional-lip-sync) for limitations.
+The CSM directory exists only after step 3 or 4; for lip sync, `.runtime/models/lipdub-lora` appears after step 4. Open http://127.0.0.1:8000/ and click **Try a sample shot**, then **Generate my scene**. The sample uses q4, 512x320, and 25 frames; voice is not included because it requires your sample and consent. If you skipped any model download, the first relevant render downloads missing weights and displays approximate cache sizes. Output files live under `.data/<job-id>/`; `final.mp4` has cloned narration, and `video.mp4` is the original render. Do not expose the local server to a network: it has no authentication.
+
+**q8 alternative:** Use `bash scripts/download-model.sh ltx-2.3-q8` instead of step 2 (and `ltx-2.3-q8 --voice` / `ltx-2.3-q8 --lip-sync` in later steps). Its selected video weights are ~28.8 GB plus the same shared Gemma, and lip sync requires still more q8 weights; q4 is the safer choice for 24 GB. For an external SSD, offline use, retries, and exact cache paths, see [Downloading and storing models](docs/MODELS.md).
 
 ## Supported models
 
 | Role | Model / Hugging Face ID | Input | Approx. download | 24 GB guidance |
 | --- | --- | --- | --- | --- |
-| Default video | [LTX-2.3 MLX q4](https://huggingface.co/dgrauet/ltx-2.3-mlx-q4) `dgrauet/ltx-2.3-mlx-q4` | Text or image + prompt | ~20 GB selected weights + ~8 GB shared Gemma encoder | Recommended; supports negative prompt + CFG in one-stage mode |
-| Optional video | [LTX-2.3 MLX q8](https://huggingface.co/dgrauet/ltx-2.3-mlx-q8) `dgrauet/ltx-2.3-mlx-q8` | Text or image + prompt | ~29 GB selected weights + ~8 GB shared Gemma encoder | Possible with `--low-ram`, but q4 is safer and 32 GB+ is preferable |
-| Optional voice | [CSM-1B](https://huggingface.co/mlx-community/csm-1b) `mlx-community/csm-1b` | Short voice reference + transcript + script | ~6.2 GB | Run after video; no simultaneous models |
-| Optional lip sync | [Dub-It IC-LoRA](https://huggingface.co/Lightricks/LTX-2.3-22b-IC-LoRA-DubIt) `Lightricks/LTX-2.3-22b-IC-LoRA-DubIt` | Generated video + cloned narration | ~2.5 GB LoRA + ~12.3 GB extra video weights | Gated license; experimental two-stage pass after voice cloning |
+| Default video | [LTX-2.3 MLX q4](https://huggingface.co/dgrauet/ltx-2.3-mlx-q4) `dgrauet/ltx-2.3-mlx-q4` | Text or image + prompt | ~19.5 GB selected weights | Recommended; supports negative prompt + CFG in one-stage mode |
+| Alternative video | [LTX-2.3 MLX q8](https://huggingface.co/dgrauet/ltx-2.3-mlx-q8) `dgrauet/ltx-2.3-mlx-q8` | Text or image + prompt | ~28.8 GB selected weights | Possible with `--low-ram`, but q4 is safer and 32 GB+ is preferable |
+| Required text encoder | [Gemma 3 12B 4-bit](https://huggingface.co/mlx-community/gemma-3-12b-it-4bit) `mlx-community/gemma-3-12b-it-4bit` | Text prompt encoding for either video model | ~8 GB; shared | Downloaded with q4 or q8 |
+| Voice cloning | [CSM-1B](https://huggingface.co/mlx-community/csm-1b) `mlx-community/csm-1b` | Short voice reference + transcript + script | ~6.2 GB | Needed for cloned narration, not plain video |
+| Lip sync | [Dub-It IC-LoRA](https://huggingface.co/Lightricks/LTX-2.3-22b-IC-LoRA-DubIt) `Lightricks/LTX-2.3-22b-IC-LoRA-DubIt` | Generated video + cloned narration | ~2.5 GB LoRA + ~12.3 GB extra q4 video weights | Gated license; experimental two-stage pass after voice cloning |
 
-These are the models **selectable in this UI**, not an exhaustive list of models the underlying runtimes can load. This app downloads selected one-stage files, not the complete q4 (~60 GB) or q8 (~88 GB) repositories. Other interesting but **not wired into this app** options include [Wan2.1 T2V 1.3B in MLX](https://github.com/ml-explore/mlx-examples/tree/main/video/wan2.1) (text only at a practical 24 GB size) and LTX-2.5 q4 (larger download). LTX's distilled generation is faster but lacks normal CFG; this app deliberately uses `--one-stage` so the negative prompt and guidance controls actually work. CFG guidance default is 3.0. The q4 pack prioritizes fitting in memory over maximum quality.
+These are the components **used by this app**, not every model the underlying runtimes can load. Choose q4 or q8 in the UI; Gemma is always required, while CSM and Dub-It are used only for their respective voice features. This app downloads selected one-stage files, not the complete q4 (~60 GB) or q8 (~88 GB) repositories. Other interesting but **not wired into this app** options include [Wan2.1 T2V 1.3B in MLX](https://github.com/ml-explore/mlx-examples/tree/main/video/wan2.1) (text only at a practical 24 GB size) and LTX-2.5 q4 (larger download). LTX's distilled generation is faster but lacks normal CFG; this app deliberately uses `--one-stage` so the negative prompt and guidance controls actually work. CFG guidance default is 3.0. The q4 pack prioritizes fitting in memory over maximum quality.
 
 ## Workflow
 
@@ -58,4 +94,4 @@ On unreliable connections, a partially downloaded model can be resumed by clicki
 uv run --python cpython-3.12-macos-aarch64 --extra test python -m pytest -q
 ```
 
-Tests check request validation, command construction, and API input handling. Inference and first-time weight downloads require network, ample disk, and an Apple GPU; they are **not** covered by automated tests. The app has no cloud fallback and no server authentication. Do not generate cloned speech for someone without their consent.
+Tests check request validation, command construction, and API input handling. First-time downloads require internet and free disk; inference runs locally with the downloaded weights and an Apple GPU. Automated tests do not exercise model downloads or inference. A short q4 video was rendered on this Mac, but cloned speech and LipDub have not been verified end to end. The app has no cloud fallback or server authentication. Do not generate cloned speech for someone without their consent.

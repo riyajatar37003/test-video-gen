@@ -19,11 +19,14 @@ Download size is **disk space**, not unified-memory usage. Allow at least **35 G
 ```bash
 bash scripts/install-video.sh                  # one-time runtime install
 bash scripts/download-model.sh ltx-2.3-q4      # q4 video + shared Gemma weights
+bash scripts/download-model.sh ltx-2.3-q4 --voice     # add CSM-1B voice cloning weights
+# After accepting the gated Dub-It license and running `hf auth login`:
+# bash scripts/download-model.sh ltx-2.3-q4 --lip-sync  # add LoRA and extra video weights
 # bash scripts/download-model.sh ltx-2.3-q8    # optional; needs more disk/RAM
 bash scripts/run.sh
 ```
 
-The script displays Hugging Face file progress in the terminal. It uses the *same cache* as the UI; a later render does not need a second copy. You can also skip the pre-download command: submitting a render downloads q4 or q8 automatically and the UI displays approximate cached sizes. A video pre-download links the selected files to `.runtime/models/<model-id>`; Gemma uses its Hugging Face cache directly. Only download the voice model if you actually enable a voiceover; MLX Audio obtains it automatically on first use.
+The script displays Hugging Face file progress in the terminal. It uses the *same cache* as the UI; a later render does not need a second copy. You can also skip the pre-download command: submitting a render downloads q4 or q8 automatically and the UI displays approximate cached sizes. A video pre-download links the selected files to `.runtime/models/<model-id>`; Gemma uses its Hugging Face cache directly. `--voice` pre-downloads the CSM voice model without requiring LipDub; without pre-download, MLX Audio obtains it automatically on first use. `--lip-sync` also ensures CSM is cached.
 
 ## Optional lip sync
 
