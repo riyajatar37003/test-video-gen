@@ -1,12 +1,15 @@
 """Small local-only UI and serialized inference job server."""
 
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 from threading import Lock
 from uuid import uuid4
 import importlib.util
+import json
 import os
+import re
 import sys
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -68,15 +71,62 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     app.state.lock = Lock()
     app.state.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="render")
 
+    def append_log(job_id: str, line: str) -> None:
+        cleaned = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", line).strip()
+        if not cleaned:
+            return
+        entry = f"[{datetime.now().strftime('%H:%M:%S')}] {cleaned[:1000]}"
+        with app.state.lock:
+            lines = app.state.jobs[job_id]["logs"]
+            lines.append(entry)
+            del lines[:-100]
+        try:
+            with (app.state.data_dir / job_id / "render.log").open("a") as log:
+                log.write(entry + "\n")
+        except OSError:
+            pass  # A log write failure must not abort an otherwise healthy render.
+
     def update(job_id: str, **changes) -> None:
         with app.state.lock:
             app.state.jobs[job_id].update(changes)
+        if "stage" in changes:
+            append_log(job_id, f"Stage: {changes['stage']}")
+        if changes.get("error"):
+            append_log(job_id, f"Error: {changes['error']}")
+        if changes.get("status") == "complete":
+            with app.state.lock:
+                completed = dict(app.state.jobs[job_id])
+            destination = app.state.data_dir / job_id / "job.json"
+            temporary = destination.with_suffix(".tmp")
+            try:
+                temporary.write_text(json.dumps(completed))
+                os.replace(temporary, destination)
+            except OSError:
+                append_log(job_id, "Could not save completed job status to disk.")
+
+    def find_job(job_id: str) -> dict:
+        with app.state.lock:
+            job = app.state.jobs.get(job_id)
+            if job is not None:
+                return dict(job)
+        if not re.fullmatch(r"[0-9a-f]{32}", job_id):
+            raise HTTPException(404, "Job not found.")
+        try:
+            job = json.loads((app.state.data_dir / job_id / "job.json").read_text())
+        except (OSError, ValueError):
+            raise HTTPException(404, "Job not found.") from None
+        if job.get("id") != job_id or job.get("status") != "complete":
+            raise HTTPException(404, "Job not found.")
+        return job
 
     def process(
         job_id: str, request: RenderRequest, script: str, reference: Path | None,
         transcript: str, lip_sync: bool,
     ) -> None:
         folder = app.state.data_dir / job_id
+        def run_logged(command: list[str], timeout: int = 3600) -> str:
+            return run_command(command, timeout=timeout, on_output=lambda line: append_log(job_id, line))
+
         try:
             runtime = Path(os.environ.get("VIDEO_RUNTIME", str(ROOT / ".runtime" / "ltx-2-mlx")))
             if not (runtime / ".venv").is_dir():
@@ -88,12 +138,12 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             model_dir = runtime.parent / "models" / request.model
             if not model_dir.is_dir():
                 update(job_id, status="running", stage="Downloading model weights")
-                run_command(model_download_command(request.model, runtime), timeout=7200)
+                run_logged(model_download_command(request.model, runtime), timeout=7200)
             if lip_sync:
                 if not (runtime.parent / "models" / "lipdub-lora" / LIPDUB_LORA_FILE).is_file():
                     update(job_id, status="running", stage="Downloading LipDub LoRA (license required)")
                     try:
-                        run_command(lipdub_lora_download_command(runtime), timeout=7200)
+                        run_logged(lipdub_lora_download_command(runtime), timeout=7200)
                     except RuntimeError as exc:
                         if "GatedRepoError" in str(exc) or "403" in str(exc) or "401" in str(exc):
                             raise RuntimeError(
@@ -104,10 +154,10 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                         raise
                 if not all((model_dir / filename).is_file() for filename in LIPDUB_FILES):
                     update(job_id, status="running", stage="Downloading lip sync weights")
-                    run_command(lipdub_download_command(request.model, runtime), timeout=7200)
+                    run_logged(lipdub_download_command(request.model, runtime), timeout=7200)
             update(job_id, status="running", stage="Generating video")
             video = folder / "video.mp4"
-            run_command(video_command(request, video, runtime))
+            run_logged(video_command(request, video, runtime))
             if not video.is_file():
                 raise RuntimeError("Video engine returned without creating an MP4.")
             final = video
@@ -115,7 +165,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 if reference:
                     update(job_id, stage="Cloning voice from reference")
                     speech_reference = folder / "reference.wav"
-                    run_command([
+                    run_logged([
                         "ffmpeg", "-y", "-i", str(reference), "-vn", "-ac", "1",
                         "-ar", "24000", str(speech_reference),
                     ], timeout=120)
@@ -127,7 +177,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                     ) / DEFAULT_VOICE_PROMPT_FILE
                     speech_transcript = DEFAULT_VOICE_PROMPT_TEXT
                     update(job_id, stage="Generating speech with default voice")
-                run_command(voice_command(
+                run_logged(voice_command(
                     script, speech_reference, speech_transcript, folder, sys.executable,
                 ), timeout=1200)
                 clips = sorted(folder.glob("narration*.wav"))
@@ -137,20 +187,20 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 if lip_sync:
                     update(job_id, stage="Preparing lip sync reference")
                     dubbed_reference = folder / "dub-reference.mp4"
-                    run_command(mux_command(video, clips[-1], dubbed_reference), timeout=120)
+                    run_logged(mux_command(video, clips[-1], dubbed_reference), timeout=120)
                     update(job_id, stage="Lip-syncing video")
                     lipdub_video = folder / "lipdub.mp4"
-                    run_command(lipdub_command(
+                    run_logged(lipdub_command(
                         request.prompt, dubbed_reference, lipdub_video, runtime,
                         request.model, request.width, request.height, request.seed,
                     ), timeout=7200)
                     if not lipdub_video.is_file():
                         raise RuntimeError("LipDub returned without creating an MP4.")
                     update(job_id, stage="Adding original narration")
-                    run_command(mux_command(lipdub_video, clips[-1], final), timeout=120)
+                    run_logged(mux_command(lipdub_video, clips[-1], final), timeout=120)
                 else:
                     update(job_id, stage="Adding narration")
-                    run_command(mux_command(video, clips[-1], final), timeout=120)
+                    run_logged(mux_command(video, clips[-1], final), timeout=120)
             update(job_id, status="complete", stage="Ready", video=f"/api/jobs/{job_id}/video",
                    audio=f"/api/jobs/{job_id}/audio" if script else None)
         except Exception as exc:
@@ -211,18 +261,15 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 "id": job_id, "status": "queued", "stage": "Waiting for GPU",
                 "model": model, "lip_sync": lip_sync,
                 "voice_mode": "cloned" if reference else "default" if script.strip() else "none",
-                "error": None,
+                "error": None, "logs": [],
             }
+        append_log(job_id, "Queued / Waiting for GPU")
         app.state.executor.submit(process, job_id, request, script.strip(), reference, reference_text.strip(), lip_sync)
         return app.state.jobs[job_id]
 
     @app.get("/api/jobs/{job_id}")
     def status(job_id: str):
-        with app.state.lock:
-            job = app.state.jobs.get(job_id)
-            if job is None:
-                raise HTTPException(404, "Job not found.")
-            result = dict(job)
+        result = find_job(job_id)
         if result["status"] in ("queued", "running") and result.get("model") in VIDEO_MODELS:
             result["download"] = {
                 "video_cached_bytes": cached_model_bytes(VIDEO_MODELS[result["model"]]["repo"]),
@@ -234,9 +281,8 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
 
     @app.get("/api/jobs/{job_id}/video")
     def result_video(job_id: str):
-        with app.state.lock:
-            job = app.state.jobs.get(job_id)
-        if not job or job["status"] != "complete":
+        job = find_job(job_id)
+        if job["status"] != "complete":
             raise HTTPException(404, "Video not ready.")
         folder = app.state.data_dir / job_id
         final = folder / ("final.mp4" if job["audio"] else "video.mp4")
@@ -244,9 +290,8 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
 
     @app.get("/api/jobs/{job_id}/audio")
     def result_audio(job_id: str):
-        with app.state.lock:
-            job = app.state.jobs.get(job_id)
-        if not job or job["status"] != "complete" or not job["audio"]:
+        job = find_job(job_id)
+        if job["status"] != "complete" or not job["audio"]:
             raise HTTPException(404, "Audio not ready.")
         clips = sorted((app.state.data_dir / job_id).glob("narration*.wav"))
         return FileResponse(clips[-1], media_type="audio/wav", filename="narration.wav")

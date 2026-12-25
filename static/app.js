@@ -6,6 +6,8 @@ const downloadMeter = document.querySelector("#download-meter");
 const imageInput = document.querySelector("#image");
 const jobLink = document.querySelector("#job-link");
 const copyJob = document.querySelector("#copy-job");
+const engineLogs = document.querySelector("#engine-logs");
+const logOutput = document.querySelector("#log-output");
 let previewUrl;
 
 document.querySelector("#sample-shot").addEventListener("click", () => {
@@ -79,12 +81,25 @@ function showDownload(download) {
   }
 }
 
+function showLogs(job) {
+  engineLogs.hidden = false;
+  const atBottom = logOutput.scrollTop + logOutput.clientHeight >= logOutput.scrollHeight - 24;
+  const lines = Array.isArray(job.logs)
+    ? job.logs.join("\n") || "Waiting for engine output..."
+    : "This job started before live logging was enabled. The current stage is shown above.";
+  if (logOutput.textContent !== lines) {
+    logOutput.textContent = lines;
+    if (atBottom) logOutput.scrollTop = logOutput.scrollHeight;
+  }
+}
+
 async function poll(id) {
   while (true) {
     const response = await fetch(`/api/jobs/${id}`);
     if (!response.ok) throw new Error("Couldn't read render status.");
     const job = await response.json();
     results.textContent = `${job.status.toUpperCase()} / ${job.stage}`;
+    showLogs(job);
     showDownload(job.download);
     if (job.status === "failed") throw new Error(job.error || "Generation failed.");
     if (job.status === "complete") {

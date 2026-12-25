@@ -1,8 +1,13 @@
 """Commands and validation for local MLX video and speech inference."""
 
+import codecs
 from dataclasses import dataclass
+import os
 from pathlib import Path
+import selectors
 import subprocess
+import time
+from typing import Callable
 
 
 ONE_STAGE_FILES = (
@@ -173,16 +178,59 @@ def mux_command(video: Path, audio: Path, output: Path) -> list[str]:
     ]
 
 
-def run_command(command: list[str], timeout: int = 3600) -> str:
+def run_command(
+    command: list[str], timeout: int = 3600,
+    on_output: Callable[[str], None] | None = None,
+) -> str:
     try:
-        result = subprocess.run(
-            command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, errors="replace", timeout=timeout, check=False,
-        )
+        if on_output is None:
+            result = subprocess.run(
+                command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, errors="replace", timeout=timeout, check=False,
+            )
+            output, returncode = result.stdout[-3000:], result.returncode
+        else:
+            process = subprocess.Popen(
+                command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                env={**os.environ, "PYTHONUNBUFFERED": "1"},
+            )
+            output, pending = "", ""
+            decoder = codecs.getincrementaldecoder("utf-8")("replace")
+            deadline = time.monotonic() + timeout
+            with selectors.DefaultSelector() as selector:
+                selector.register(process.stdout, selectors.EVENT_READ)
+                try:
+                    while True:
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
+                            raise subprocess.TimeoutExpired(command, timeout)
+                        if not selector.select(min(remaining, 0.5)):
+                            continue
+                        chunk = os.read(process.stdout.fileno(), 8192)
+                        if not chunk:
+                            break
+                        pending += decoder.decode(chunk)
+                        lines = pending.replace("\r", "\n").split("\n")
+                        pending = lines.pop()
+                        for line in lines:
+                            if line.strip():
+                                output = (output + line + "\n")[-3000:]
+                                on_output(line)
+                    pending += decoder.decode(b"", final=True)
+                    if pending.strip():
+                        output = (output + pending)[-3000:]
+                        on_output(pending)
+                    returncode = process.wait(timeout=max(0, deadline - time.monotonic()))
+                except BaseException:
+                    process.kill()
+                    process.wait()
+                    raise
+                finally:
+                    process.stdout.close()
     except FileNotFoundError as exc:
         raise RuntimeError(f"Missing executable: {command[0]}. See README setup instructions.") from exc
     except subprocess.TimeoutExpired as exc:
         raise RuntimeError(f"Generation timed out after {timeout} seconds.") from exc
-    if result.returncode:
-        raise RuntimeError(f"Command failed ({result.returncode}):\n{result.stdout[-3000:]}")
-    return result.stdout[-3000:]
+    if returncode:
+        raise RuntimeError(f"Command failed ({returncode}):\n{output}")
+    return output

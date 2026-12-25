@@ -75,7 +75,12 @@
         <div class="job-link" id="job-link" hidden>
           <span>JOB ID <code id="job-id"></code></span>
           <div class="job-actions"><a id="job-url" href="">Open job ↗</a><button id="copy-job" type="button">Copy link</button></div>
-          <small>Stage refreshes every 2 seconds. Video generation has no percent or ETA. Refreshing this page is safe; restarting the service loses job status.</small>
+          <small>Stage refreshes every 2 seconds. Video generation has no percent or ETA. Refreshing is safe; restarting the service interrupts active renders.</small>
+        </div>
+        <div class="engine-logs" id="engine-logs" hidden>
+          <div class="log-heading"><span>ENGINE / LIVE LOG</span><span>UPDATES EVERY 2 SEC</span></div>
+          <pre id="log-output" aria-live="off"></pre>
+          <small>For new jobs, full output is saved in the job's <code>render.log</code>.</small>
         </div>
         <div class="download-meter" id="download-meter" hidden>
           <div class="meter-row"><span>VIDEO WEIGHTS · CACHED</span><strong id="video-size"></strong></div>

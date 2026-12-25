@@ -1,10 +1,12 @@
 from pathlib import Path
+import sys
+from threading import Event, Thread
 
 import pytest
 
 from studio.pipeline import (
     RenderRequest, lipdub_command, lipdub_download_command, lipdub_lora_download_command,
-    model_download_command, model_files, mux_command, video_command, voice_command,
+    model_download_command, model_files, mux_command, run_command, video_command, voice_command,
 )
 
 
@@ -60,6 +62,37 @@ def test_voice_command_uses_reference_and_text_without_shell(tmp_path):
     assert command[command.index("--ref_audio") + 1] == str(tmp_path / "voice.wav")
     assert command[command.index("--ref_text") + 1] == "Reference words"
     assert command[command.index("--text") + 1] == "Say hello"
+
+
+def test_run_command_reports_output_while_process_is_still_running():
+    first_line = Event()
+    results = []
+
+    def execute():
+        results.append(run_command(
+            [sys.executable, "-u", "-c",
+             "import time; print('model loaded', flush=True); time.sleep(1); print('frame 1/25', flush=True)"],
+            timeout=5,
+            on_output=lambda line: first_line.set() if "model loaded" in line else None,
+        ))
+
+    worker = Thread(target=execute)
+    worker.start()
+    try:
+        assert first_line.wait(3), "First line did not arrive before process completed"
+        assert worker.is_alive()
+    finally:
+        worker.join(timeout=4)
+    assert results and "frame 1/25" in results[0]
+
+
+def test_run_command_times_out_even_when_engine_is_silent():
+    with pytest.raises(RuntimeError, match="timed out"):
+        run_command(
+            [sys.executable, "-u", "-c", "import time; time.sleep(3)"],
+            timeout=0.2,
+            on_output=lambda line: None,
+        )
 
 
 def test_lipdub_download_adds_only_required_weights_to_existing_snapshot(tmp_path):

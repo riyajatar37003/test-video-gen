@@ -1,6 +1,7 @@
 import importlib
 import sys
 from pathlib import Path
+from threading import Event
 from types import SimpleNamespace
 
 import pytest
@@ -71,6 +72,83 @@ def test_default_voice_and_lip_sync_can_be_queued_without_cloning_consent(tmp_pa
     assert all(args[3] is None for args in calls)
 
 
+def test_job_streams_video_engine_logs_to_status_and_disk(tmp_path, monkeypatch):
+    app_module = importlib.import_module("studio.app")
+    runtime = tmp_path / "ltx-2-mlx"
+    (runtime / ".venv").mkdir(parents=True)
+    (tmp_path / "models" / "ltx-2.3-q4").mkdir(parents=True)
+    monkeypatch.setenv("VIDEO_RUNTIME", str(runtime))
+
+    def video_engine(command, timeout=3600, on_output=None):
+        if "--output" in command:
+            if on_output:
+                on_output("Loading model")
+                on_output("Rendering frame 1/25")
+            Path(command[command.index("--output") + 1]).touch()
+        return ""
+
+    monkeypatch.setattr(app_module, "run_command", video_engine)
+    app = create_app(tmp_path / "jobs")
+    app.state.executor.submit = lambda fn, *args: fn(*args)
+    with TestClient(app) as client:
+        response = client.post("/api/jobs", data={"prompt": "A fox in a meadow"})
+        job = client.get(f"/api/jobs/{response.json()['id']}").json()
+    assert job["status"] == "complete"
+    assert any("Rendering frame 1/25" in line for line in job["logs"])
+    assert "Rendering frame 1/25" in (tmp_path / "jobs" / job["id"] / "render.log").read_text()
+
+
+def test_job_status_shows_engine_output_before_video_is_finished(tmp_path, monkeypatch):
+    app_module = importlib.import_module("studio.app")
+    runtime = tmp_path / "ltx-2-mlx"
+    (runtime / ".venv").mkdir(parents=True)
+    (tmp_path / "models" / "ltx-2.3-q4").mkdir(parents=True)
+    monkeypatch.setenv("VIDEO_RUNTIME", str(runtime))
+    first_line, resume = Event(), Event()
+
+    def slow_engine(command, timeout=3600, on_output=None):
+        on_output("Rendering frame 1/25")
+        first_line.set()
+        assert resume.wait(3)
+        Path(command[command.index("--output") + 1]).touch()
+        return ""
+
+    monkeypatch.setattr(app_module, "run_command", slow_engine)
+    app = create_app(tmp_path / "jobs")
+    try:
+        with TestClient(app) as client:
+            response = client.post("/api/jobs", data={"prompt": "A fox in a meadow"})
+            assert first_line.wait(2)
+            status = client.get(f"/api/jobs/{response.json()['id']}").json()
+            assert status["status"] == "running"
+            assert "Rendering frame 1/25" in "\n".join(status["logs"])
+    finally:
+        resume.set()
+
+
+def test_completed_job_and_video_survive_server_restart(tmp_path, monkeypatch):
+    app_module = importlib.import_module("studio.app")
+    runtime = tmp_path / "ltx-2-mlx"
+    (runtime / ".venv").mkdir(parents=True)
+    (tmp_path / "models" / "ltx-2.3-q4").mkdir(parents=True)
+    monkeypatch.setenv("VIDEO_RUNTIME", str(runtime))
+
+    def video_engine(command, timeout=3600, on_output=None):
+        Path(command[command.index("--output") + 1]).write_bytes(b"generated video")
+        return ""
+
+    monkeypatch.setattr(app_module, "run_command", video_engine)
+    data_dir = tmp_path / "jobs"
+    app = create_app(data_dir)
+    app.state.executor.submit = lambda fn, *args: fn(*args)
+    with TestClient(app) as client:
+        job = client.post("/api/jobs", data={"prompt": "A fox in a meadow"}).json()
+        assert job["status"] == "complete"
+    with TestClient(create_app(data_dir)) as client:
+        assert client.get(f"/api/jobs/{job['id']}").json()["status"] == "complete"
+        assert client.get(f"/api/jobs/{job['id']}/video").content == b"generated video"
+
+
 def test_default_voice_uses_public_preset_without_gated_download(tmp_path, monkeypatch):
     app_module = importlib.import_module("studio.app")
     monkeypatch.setattr(
@@ -95,7 +173,7 @@ def test_default_voice_uses_public_preset_without_gated_download(tmp_path, monke
     monkeypatch.setenv("VIDEO_RUNTIME", str(runtime))
     commands = []
 
-    def run_without_models(command, timeout=3600):
+    def run_without_models(command, timeout=3600, on_output=None):
         commands.append(command)
         if "--output_path" in command:
             (Path(command[command.index("--output_path") + 1]) / "narration.wav").touch()
@@ -189,7 +267,7 @@ def test_lip_sync_runs_after_speech_and_remuxes_original_voice(tmp_path, monkeyp
     monkeypatch.setenv("VIDEO_RUNTIME", str(runtime))
     commands = []
 
-    def run_without_models(command, timeout=3600):
+    def run_without_models(command, timeout=3600, on_output=None):
         commands.append(command)
         if "--output_path" in command:
             (Path(command[command.index("--output_path") + 1]) / "narration.wav").touch()
@@ -237,7 +315,7 @@ def test_gated_lipdub_model_stops_before_video_generation(tmp_path, monkeypatch)
     monkeypatch.setenv("VIDEO_RUNTIME", str(runtime))
     commands = []
 
-    def gated_download(command, timeout=3600):
+    def gated_download(command, timeout=3600, on_output=None):
         commands.append(command)
         raise RuntimeError("403 GatedRepoError")
 
