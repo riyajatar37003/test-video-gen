@@ -61,7 +61,7 @@
         <p class="field-hint">Needs ~21 GB extra with q4 (more with q8) and a <a href="https://huggingface.co/Lightricks/LTX-2.3-22b-IC-LoRA-DubIt" target="_blank" rel="noopener">LipDub license ↗</a>. Match the script to the clip length.</p>
         <label class="consent"><input type="checkbox" id="consent" name="consent" value="true"><span>If uploading a voice clip, I own this voice or have the speaker's permission to clone it. Not needed for the default voice.</span></label>
         <button class="generate" id="generate" type="submit"><span>Generate my scene</span><span class="button-arrow">↗</span></button>
-        <p class="footnote">First run downloads model weights. Renders can take many minutes; keep this tab open to watch progress.</p>
+        <p class="footnote">First run downloads model weights. You can refresh this page during a render; do not restart the service.</p>
       </form>
 
       <aside class="stage-panel">
@@ -72,12 +72,17 @@
           <span class="viewfinder-counter">FRAME 000 / 049</span>
         </div>
         <div class="result-area" id="result-area" role="status" aria-live="polite"></div>
+        <div class="job-link" id="job-link" hidden>
+          <span>JOB ID <code id="job-id"></code></span>
+          <div class="job-actions"><a id="job-url" href="">Open job ↗</a><button id="copy-job" type="button">Copy link</button></div>
+          <small>Stage refreshes every 2 seconds. Video generation has no percent or ETA. Refreshing this page is safe; restarting the service loses job status.</small>
+        </div>
         <div class="download-meter" id="download-meter" hidden>
           <div class="meter-row"><span>VIDEO WEIGHTS · CACHED</span><strong id="video-size"></strong></div>
           <progress id="video-progress" max="100" value="0"></progress>
           <div class="meter-row"><span>TEXT ENCODER · CACHED</span><strong id="text-size"></strong></div>
           <progress id="text-progress" max="100" value="0"></progress>
-          <small>Approximate cache size, not a speed or time estimate. Includes partial downloads.</small>
+          <small>Model cache only; 100% here does not mean video is done. Includes partial downloads.</small>
         </div>
         <div class="note-card"><span class="note-icon">✳</span><div><strong>A little direction goes a long way.</strong><p>For the strongest results, write one shot instead of a sequence of events. Say what the camera does and how the subject moves.</p><a href="https://github.com/dgrauet/ltx-2-mlx/blob/main/docs/PIPELINES.md" target="_blank" rel="noopener">Explore the model guide ↗</a></div></div>
         <div class="spec-strip"><span>NO CLOUD UPLOADS</span><span>MLX / METAL</span><span>YOUR FILES STAY HERE</span></div>

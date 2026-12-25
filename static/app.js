@@ -4,6 +4,8 @@ const stage = document.querySelector("#stage-content");
 const results = document.querySelector("#result-area");
 const downloadMeter = document.querySelector("#download-meter");
 const imageInput = document.querySelector("#image");
+const jobLink = document.querySelector("#job-link");
+const copyJob = document.querySelector("#copy-job");
 let previewUrl;
 
 document.querySelector("#sample-shot").addEventListener("click", () => {
@@ -47,6 +49,24 @@ document.querySelector("#voice").addEventListener("change", (event) => {
 });
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function showJob(id) {
+  document.querySelector("#job-id").textContent = id;
+  const url = new URL("/", location.origin);
+  url.searchParams.set("job", id);
+  document.querySelector("#job-url").href = url.href;
+  jobLink.hidden = false;
+  copyJob.textContent = "Copy link";
+}
+
+copyJob.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(document.querySelector("#job-url").href);
+    copyJob.textContent = "Copied!";
+  } catch {
+    copyJob.textContent = "Copy from address bar";
+  }
+});
 
 function showDownload(download) {
   downloadMeter.hidden = !download;
@@ -94,6 +114,7 @@ async function poll(id) {
 
 const savedJob = new URLSearchParams(location.search).get("job") || localStorage.getItem("frameforge-job");
 if (savedJob) {
+  showJob(savedJob);
   results.textContent = "RECONNECTING / Looking up your render";
   poll(savedJob).catch((error) => {
     results.textContent = `ERROR / ${error.message}`;
@@ -118,6 +139,7 @@ form.addEventListener("submit", async (event) => {
     if (!response.ok) throw new Error(typeof job.detail === "string" ? job.detail : "Check your inputs.");
     localStorage.setItem("frameforge-job", job.id);
     history.replaceState(null, "", `?job=${job.id}`);
+    showJob(job.id);
     await poll(job.id);
   } catch (error) {
     results.textContent = `ERROR / ${error.message}`;
