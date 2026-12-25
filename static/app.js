@@ -5,6 +5,22 @@ const results = document.querySelector("#result-area");
 const imageInput = document.querySelector("#image");
 let previewUrl;
 
+document.querySelector("#sample-shot").addEventListener("click", () => {
+  form.reset();
+  imageInput.dispatchEvent(new Event("change"));
+  document.querySelector("#voice").dispatchEvent(new Event("change"));
+  document.querySelector("#prompt").value = "A red fox pauses in a meadow at dusk. The grass sways gently as the camera slowly moves closer. Warm golden backlight, natural motion.";
+  document.querySelector("#negative_prompt").value = "blurry, flicker, watermark, text";
+  document.querySelector("#model").value = "ltx-2.3-q4";
+  document.querySelector("#frames").value = "25";
+  document.querySelector("#width").value = "512";
+  document.querySelector("#height").value = "320";
+  document.querySelector("#seed").value = "5";
+  document.querySelector("#guidance").value = "3";
+  document.querySelector("#guidance-value").textContent = "3.0";
+  document.querySelector("#prompt").focus();
+});
+
 document.querySelector("#guidance").addEventListener("input", (event) => {
   document.querySelector("#guidance-value").textContent = Number(event.target.value).toFixed(1);
 });

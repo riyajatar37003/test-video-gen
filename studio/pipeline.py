@@ -5,21 +5,43 @@ from pathlib import Path
 import subprocess
 
 
+ONE_STAGE_FILES = (
+    "config.json", "embedded_config.json", "split_model.json", "quantize_config.json",
+    "transformer-dev.safetensors", "connector.safetensors",
+    "vae_encoder.safetensors", "vae_decoder.safetensors",
+    "audio_vae.safetensors", "vocoder.safetensors",
+)
 VIDEO_MODELS = {
     "ltx-2.3-q4": {
         "repo": "dgrauet/ltx-2.3-mlx-q4",
         "label": "LTX-2.3 q4",
         "memory": "16 GB+ (recommended for 24 GB)",
-        "download": "~12 GB video pack + ~8 GB Gemma text encoder",
+        "download": "~20 GB one-stage weights + ~8 GB Gemma text encoder",
     },
     "ltx-2.3-q8": {
         "repo": "dgrauet/ltx-2.3-mlx-q8",
         "label": "LTX-2.3 q8",
         "memory": "24 GB with low-RAM streaming; 32 GB+ preferred",
-        "download": "~26 GB video pack + ~8 GB Gemma text encoder",
+        "download": "~29 GB one-stage weights + ~8 GB Gemma text encoder",
     },
 }
 VOICE_MODEL = "mlx-community/csm-1b"
+
+
+def model_files() -> tuple[str, ...]:
+    return ONE_STAGE_FILES
+
+
+def model_download_command(model: str, runtime: Path) -> list[str]:
+    if model not in VIDEO_MODELS:
+        raise ValueError("Unsupported model.")
+    return [
+        "uv", "run", "--project", str(runtime), "--python", "cpython-3.12-macos-aarch64",
+        "--no-sync", "python", str(Path(__file__).with_name("download_model.py")),
+        "--repo", VIDEO_MODELS[model]["repo"],
+        "--destination", str(runtime.parent / "models" / model),
+        "--files", *ONE_STAGE_FILES,
+    ]
 
 
 @dataclass
@@ -60,7 +82,7 @@ def video_command(request: RenderRequest, output: Path, runtime: Path) -> list[s
     command = [
         "uv", "run", "--project", str(runtime), "--python", "cpython-3.12-macos-aarch64",
         "--no-sync", "ltx-2-mlx",
-        "generate", "--model", VIDEO_MODELS[request.model]["repo"],
+        "generate", "--model", str(runtime.parent / "models" / request.model),
         "--prompt", request.prompt, "--one-stage",
         "--negative-prompt", request.negative_prompt,
         "--cfg-scale", str(request.guidance), "--low-ram",

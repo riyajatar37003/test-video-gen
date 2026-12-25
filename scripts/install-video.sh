@@ -9,4 +9,4 @@ if [ ! -d "$RUNTIME/.git" ]; then
   git clone --depth 1 --branch v0.19.1 https://github.com/dgrauet/ltx-2-mlx.git "$RUNTIME"
 fi
 uv sync --project "$RUNTIME" --python cpython-3.12-macos-aarch64
-echo "Video engine installed. First render downloads ~12 GB for q4 and ~8 GB for the Gemma text encoder."
+echo "Video engine installed. First render downloads ~20 GB of one-stage q4 weights and ~8 GB for Gemma."

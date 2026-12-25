@@ -13,8 +13,8 @@ from fastapi.responses import FileResponse
 from PIL import Image, UnidentifiedImageError
 
 from studio.pipeline import (
-    RenderRequest, VIDEO_MODELS, VOICE_MODEL, mux_command,
-    run_command, video_command, voice_command,
+    RenderRequest, VIDEO_MODELS, VOICE_MODEL, model_download_command,
+    mux_command, run_command, video_command, voice_command,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -59,6 +59,10 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             runtime = Path(os.environ.get("VIDEO_RUNTIME", str(ROOT / ".runtime" / "ltx-2-mlx")))
             if not (runtime / ".venv").is_dir():
                 raise RuntimeError("Video runtime not installed. Run ./scripts/install-video.sh first.")
+            model_dir = runtime.parent / "models" / request.model
+            if not model_dir.is_dir():
+                update(job_id, status="running", stage="Downloading model weights")
+                run_command(model_download_command(request.model, runtime), timeout=7200)
             update(job_id, status="running", stage="Generating video")
             video = folder / "video.mp4"
             run_command(video_command(request, video, runtime))
