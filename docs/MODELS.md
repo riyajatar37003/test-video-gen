@@ -9,7 +9,7 @@ Run these commands from the `frameforge-local` repository root. Model weights ar
 | Recommended video (q4) | [`dgrauet/ltx-2.3-mlx-q4`](https://huggingface.co/dgrauet/ltx-2.3-mlx-q4) | About 19.5 GB decimal (18 GiB) of one-stage files | First q4 render or pre-download |
 | Higher-bit video (q8) | [`dgrauet/ltx-2.3-mlx-q8`](https://huggingface.co/dgrauet/ltx-2.3-mlx-q8) | About 28.8 GB decimal of one-stage files | First q8 render or pre-download |
 | Shared text encoder | [`mlx-community/gemma-3-12b-it-4bit`](https://huggingface.co/mlx-community/gemma-3-12b-it-4bit) | About 8 GB decimal (7.5 GiB) | First video inference or pre-download; shared by q4 and q8 |
-| Optional voice cloning | [`mlx-community/csm-1b`](https://huggingface.co/mlx-community/csm-1b) | About 6.2 GB decimal | First voiceover using a reference clip; requires the `voice` extra |
+| Optional narration / voice cloning | [`mlx-community/csm-1b`](https://huggingface.co/mlx-community/csm-1b) | About 6.2 GB decimal | First narration with a script, default voice or cloned; requires the `voice` extra |
 | Optional LipDub LoRA | [`Lightricks/LTX-2.3-22b-IC-LoRA-DubIt`](https://huggingface.co/Lightricks/LTX-2.3-22b-IC-LoRA-DubIt) | About 2.47 GB decimal, plus ~11.32 GB distilled transformer and ~1 GB spatial upscaler for q4 (more for q8) | First lip sync or `--lip-sync` pre-download; gated license |
 
 Download size is **disk space**, not unified-memory usage. Allow at least **35 GB free** for a fresh q4 setup and outputs, more if you want q8, voice, or multiple models. This app fetches the dev transformer, connector, VAEs, vocoder, and configuration files needed by its one-stage CFG mode. It does not fetch the entire q4 (~60 GB) or q8 (~88 GB) weight repositories. Estimates may change if model maintainers update files. Review each model card's license and terms before use.
@@ -19,7 +19,7 @@ Download size is **disk space**, not unified-memory usage. Allow at least **35 G
 ```bash
 bash scripts/install-video.sh                  # one-time runtime install
 bash scripts/download-model.sh ltx-2.3-q4      # q4 video + shared Gemma weights
-bash scripts/download-model.sh ltx-2.3-q4 --voice     # add CSM-1B voice cloning weights
+bash scripts/download-model.sh ltx-2.3-q4 --voice     # add CSM-1B default/clone narration weights
 # After accepting the gated Dub-It license and running `hf auth login`:
 # bash scripts/download-model.sh ltx-2.3-q4 --lip-sync  # add LoRA and extra video weights
 # bash scripts/download-model.sh ltx-2.3-q8    # optional; needs more disk/RAM
@@ -30,9 +30,9 @@ The script displays Hugging Face file progress in the terminal. It uses the *sam
 
 ## Optional lip sync
 
-Voice cloning and lip sync are **separate steps**. By default, narration is added to the video without changing its mouth movements. If you check **Lip-sync**, Frameforge clones your consented voice, adds that speech to the generated clip, then runs the experimental LTX-2.3 LipDub IC-LoRA pipeline on the clip. It remuxes the original cloned WAV onto the final MP4 to avoid the LipDub vocoder's audio artifacts. This works best with a clear, visible face that appears to be speaking; it cannot reliably animate a character that is off-screen, and it is not guaranteed to match every word.
+Narration and lip sync are **separate steps**. A script alone uses CSM's preset conversational voice (the public model's included prompt); a reference clip, exact transcript, and consent clone a specific speaker. By default, narration is added to the video without changing its mouth movements. If you check **Lip-sync**, Frameforge adds either voice to the generated clip, then runs the experimental LTX-2.3 LipDub IC-LoRA pipeline on it. It remuxes the original narration WAV onto the final MP4 to avoid the LipDub vocoder's audio artifacts. This works best with a clear, visible face that appears to be speaking; it cannot reliably animate a character that is off-screen, and it is not guaranteed to match every word.
 
-This option requires **approximately 21 GB more** than a downloaded q4 video + Gemma: ~11.3 GB distilled transformer, ~1 GB upscaler, ~2.5 GB LipDub LoRA, and ~6.2 GB CSM voice model. Leave additional headroom for intermediate videos and cache. It also requires the `voice` extra and permission to clone the speaker. The LoRA is gated: you must [accept Lightricks' terms](https://huggingface.co/Lightricks/LTX-2.3-22b-IC-LoRA-DubIt) yourself; accepting the gate shares your Hugging Face account details with the publisher. The app does not accept terms for you.
+This option requires **approximately 21 GB more** than a downloaded q4 video + Gemma: ~11.3 GB distilled transformer, ~1 GB upscaler, ~2.5 GB LipDub LoRA, and ~6.2 GB CSM voice model. Leave additional headroom for intermediate videos and cache. It also requires the `voice` extra; permission to clone the speaker is only needed if you upload their recording. The LoRA is gated: you must [accept Lightricks' terms](https://huggingface.co/Lightricks/LTX-2.3-22b-IC-LoRA-DubIt) yourself; accepting the gate shares your Hugging Face account details with the publisher. The app does not accept terms for you.
 
 ```bash
 uv sync --python cpython-3.12-macos-aarch64 --extra voice
@@ -59,7 +59,7 @@ With default settings (`~` means your home directory):
 .data/<job-id>/video.mp4                                            generated video
 .data/<job-id>/dub-reference.mp4                                    video + narration sent to LipDub, if selected
 .data/<job-id>/lipdub.mp4                                           experimental lip-synced video, if selected
-.data/<job-id>/final.mp4                                            video with cloned narration (lip-synced if selected)
+.data/<job-id>/final.mp4                                            video with default or cloned narration (lip-synced if selected)
 .data/<job-id>/narration.wav                                        generated narration, when requested
 ```
 

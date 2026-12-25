@@ -1,6 +1,6 @@
 # Frameforge Local
 
-An on-device video + narrated-voice studio for Apple Silicon Macs. Text-to-video and reference-image-to-video use the MLX LTX-2.3 engine. The optional short-clip voice cloning path uses MLX Audio CSM-1B; an experimental LipDub option can then animate a speaking character to that voice. The UI exposes a negative prompt, classifier-free guidance (CFG), seed, reference image, and narration. Files stay on your Mac; model weights are downloaded from Hugging Face on first use.
+An on-device video + narrated-voice studio for Apple Silicon Macs. Text-to-video and reference-image-to-video use the MLX LTX-2.3 engine. Narration uses MLX Audio CSM-1B's preset voice unless you provide a clip to clone a specific speaker; an experimental LipDub option can then animate a speaking character to either voice. The UI exposes a negative prompt, classifier-free guidance (CFG), seed, reference image, and narration. Files stay on your Mac; model weights are downloaded from Hugging Face on first use.
 
 ## Set up on a 24 GB Apple Silicon Mac
 
@@ -34,7 +34,7 @@ This downloads only the required one-stage files from `dgrauet/ltx-2.3-mlx-q4` (
 bash scripts/download-model.sh ltx-2.3-q4 --voice
 ```
 
-This reuses the video and Gemma files from step 2 and downloads `mlx-community/csm-1b` (**~6.2 GB**) for voice cloning. In the UI, supply a clean **5–15 second** audio sample, its exact spoken transcript, and the new text to speak. Use your own voice or get the speaker's permission. Without lip sync, the generated speech is added as a **voiceover**; it does not animate the character's mouth.
+This reuses the video and Gemma files from step 2 and downloads `mlx-community/csm-1b` (**~6.2 GB**) for narration. **A voice sample is not required.** Type the words to speak and CSM uses the public model's included conversational voice prompt. To clone a specific speaker instead, upload a clean **5–15 second** voice sample, provide its exact transcript, and confirm you own the voice or have the speaker's permission. Without lip sync, either voice is added as a **voiceover**; it does not animate the character's mouth.
 
 ### 4. Download the LipDub models for lip sync
 
@@ -45,7 +45,7 @@ uv run --python cpython-3.12-macos-aarch64 --extra voice hf auth login
 bash scripts/download-model.sh ltx-2.3-q4 --lip-sync
 ```
 
-The `--lip-sync` command reuses steps 2–3 and adds the gated `Lightricks/LTX-2.3-22b-IC-LoRA-DubIt` LoRA (**~2.5 GB**), a distilled video transformer (**~11.3 GB**), and a spatial upscaler (**~1 GB**). If you skipped step 3, it downloads CSM-1B too. Accepting the license shares your Hugging Face account details with the model publisher; the app cannot do this for you. You need **~21 GB additional free disk after steps 2–3** for weights, intermediate files, and headroom. On this Mac there were only ~19 GiB free after the q4 render, so the LipDub weights were **not downloaded or tested end to end**. The UI checkbox requires a consented voice sample, transcript, and short script; use a shot with a visible speaking face. A license error stops the job rather than silently delivering an unsynced voiceover.
+The `--lip-sync` command reuses steps 2–3 and adds the gated `Lightricks/LTX-2.3-22b-IC-LoRA-DubIt` LoRA (**~2.5 GB**), a distilled video transformer (**~11.3 GB**), and a spatial upscaler (**~1 GB**). If you skipped step 3, it downloads CSM-1B too. Accepting the license shares your Hugging Face account details with the model publisher; the app cannot do this for you. You need **~21 GB additional free disk after steps 2–3** for weights, intermediate files, and headroom. On this Mac there were only ~19 GiB free after the q4 render, so the LipDub weights were **not downloaded or tested end to end**. The UI checkbox needs a short script and a visible speaking face, but **no voice sample** if you use the default voice. A license error stops the job rather than silently delivering an unsynced voiceover.
 
 ### 5. Check saved models, then start the UI
 
@@ -57,7 +57,7 @@ du -sh ~/.cache/huggingface/hub/models--mlx-community--csm-1b
 bash scripts/run.sh
 ```
 
-The CSM directory exists only after step 3 or 4; for lip sync, `.runtime/models/lipdub-lora` appears after step 4. Open http://127.0.0.1:8000/ and click **Try a sample shot**, then **Generate my scene**. The sample uses q4, 512x320, and 25 frames; voice is not included because it requires your sample and consent. If you skipped any model download, the first relevant render downloads missing weights and displays approximate cache sizes. Output files live under `.data/<job-id>/`; `final.mp4` has cloned narration, and `video.mp4` is the original render. Do not expose the local server to a network: it has no authentication.
+The CSM directory exists only after step 3 or 4; for lip sync, `.runtime/models/lipdub-lora` appears after step 4. Open http://127.0.0.1:8000/ and click **Try a sample shot**, then **Generate my scene**. The sample uses q4, 512x320, and 25 frames with no narration; to test the default voice, type a short script before generating. If you skipped any model download, the first relevant render downloads missing weights and displays approximate cache sizes. Output files live under `.data/<job-id>/`; `final.mp4` has narration (default or cloned), and `video.mp4` is the original render. Do not expose the local server to a network: it has no authentication.
 
 **q8 alternative:** Use `bash scripts/download-model.sh ltx-2.3-q8` instead of step 2 (and `ltx-2.3-q8 --voice` / `ltx-2.3-q8 --lip-sync` in later steps). Its selected video weights are ~28.8 GB plus the same shared Gemma, and lip sync requires still more q8 weights; q4 is the safer choice for 24 GB. For an external SSD, offline use, retries, and exact cache paths, see [Downloading and storing models](docs/MODELS.md).
 
@@ -68,10 +68,10 @@ The CSM directory exists only after step 3 or 4; for lip sync, `.runtime/models/
 | Default video | [LTX-2.3 MLX q4](https://huggingface.co/dgrauet/ltx-2.3-mlx-q4) `dgrauet/ltx-2.3-mlx-q4` | Text or image + prompt | ~19.5 GB selected weights | Recommended; supports negative prompt + CFG in one-stage mode |
 | Alternative video | [LTX-2.3 MLX q8](https://huggingface.co/dgrauet/ltx-2.3-mlx-q8) `dgrauet/ltx-2.3-mlx-q8` | Text or image + prompt | ~28.8 GB selected weights | Possible with `--low-ram`, but q4 is safer and 32 GB+ is preferable |
 | Required text encoder | [Gemma 3 12B 4-bit](https://huggingface.co/mlx-community/gemma-3-12b-it-4bit) `mlx-community/gemma-3-12b-it-4bit` | Text prompt encoding for either video model | ~8 GB; shared | Downloaded with q4 or q8 |
-| Voice cloning | [CSM-1B](https://huggingface.co/mlx-community/csm-1b) `mlx-community/csm-1b` | Short voice reference + transcript + script | ~6.2 GB | Needed for cloned narration, not plain video |
+| Narration and voice cloning | [CSM-1B](https://huggingface.co/mlx-community/csm-1b) `mlx-community/csm-1b` | Script alone for default voice; sample + transcript for cloning | ~6.2 GB | Needed for narration, not plain video |
 | Lip sync | [Dub-It IC-LoRA](https://huggingface.co/Lightricks/LTX-2.3-22b-IC-LoRA-DubIt) `Lightricks/LTX-2.3-22b-IC-LoRA-DubIt` | Generated video + cloned narration | ~2.5 GB LoRA + ~12.3 GB extra q4 video weights | Gated license; experimental two-stage pass after voice cloning |
 
-These are the components **used by this app**, not every model the underlying runtimes can load. Choose q4 or q8 in the UI; Gemma is always required, while CSM and Dub-It are used only for their respective voice features. This app downloads selected one-stage files, not the complete q4 (~60 GB) or q8 (~88 GB) repositories. Other interesting but **not wired into this app** options include [Wan2.1 T2V 1.3B in MLX](https://github.com/ml-explore/mlx-examples/tree/main/video/wan2.1) (text only at a practical 24 GB size) and LTX-2.5 q4 (larger download). LTX's distilled generation is faster but lacks normal CFG; this app deliberately uses `--one-stage` so the negative prompt and guidance controls actually work. CFG guidance default is 3.0. The q4 pack prioritizes fitting in memory over maximum quality.
+These are the components **used by this app**, not every model the underlying runtimes can load. Choose q4 or q8 in the UI; Gemma is always required, CSM is needed when you request narration, and Dub-It is only needed for lip sync. This app downloads selected one-stage files, not the complete q4 (~60 GB) or q8 (~88 GB) repositories. Other interesting but **not wired into this app** options include [Wan2.1 T2V 1.3B in MLX](https://github.com/ml-explore/mlx-examples/tree/main/video/wan2.1) (text only at a practical 24 GB size) and LTX-2.5 q4 (larger download). LTX's distilled generation is faster but lacks normal CFG; this app deliberately uses `--one-stage` so the negative prompt and guidance controls actually work. CFG guidance default is 3.0. The q4 pack prioritizes fitting in memory over maximum quality.
 
 ## Workflow
 
@@ -79,7 +79,7 @@ These are the components **used by this app**, not every model the underlying ru
    For a first text-to-video test, click **Try a sample shot** in the UI; it fills a fox prompt and smaller 512x320 / 25-frame settings. Then click **Generate my scene**. The button never starts a render on its own.
 2. Put unwanted artifacts in *Things to avoid*; start at guidance 3 and only raise it if the prompt is being ignored. Change the seed to explore alternatives.
 3. Start with 25–49 frames; only increase length after checking composition. Video dimensions must be multiples of 32 and at most 704×480 pixels in this 24 GB preset.
-4. For narration, provide a clear reference sample, exact words spoken in that sample, your new script, and permission. Keep scripts short for short clips. Enable **Lip-sync** only for a shot with a visible speaking face; otherwise leave it off for the faster voiceover.
+4. For narration, enter a short script. Leave the voice upload empty for CSM's default voice. To clone a speaker instead, add a clean sample, its exact transcript, and permission. Enable **Lip-sync** only for a shot with a visible speaking face; otherwise leave it off for the faster voiceover.
 5. Watch job status in the viewfinder. Download the MP4 and optional WAV when complete. Jobs and uploads live in `.data/` and are not automatically deleted. Job status is in memory; after restarting the server, existing files remain on disk but old jobs cannot be reopened through the UI.
 
 See [Video director guide](docs/VIDEO-GUIDE.md) or invoke the included [video-director skill](.claude/skills/video-director/SKILL.md) in a compatible assistant. The UI is intentionally limited to one render at a time to avoid unified-memory contention.
@@ -94,4 +94,4 @@ On unreliable connections, a partially downloaded model can be resumed by clicki
 uv run --python cpython-3.12-macos-aarch64 --extra test python -m pytest -q
 ```
 
-Tests check request validation, command construction, and API input handling. First-time downloads require internet and free disk; inference runs locally with the downloaded weights and an Apple GPU. Automated tests do not exercise model downloads or inference. A short q4 video was rendered on this Mac, but cloned speech and LipDub have not been verified end to end. The app has no cloud fallback or server authentication. Do not generate cloned speech for someone without their consent.
+Tests check request validation, command construction, and API input handling. First-time downloads require internet and free disk; inference runs locally with the downloaded weights and an Apple GPU. Automated tests do not exercise model downloads or inference. A short q4 video was rendered on this Mac, but narration (default or cloned) and LipDub have not been verified end to end. The app has no cloud fallback or server authentication. Do not generate cloned speech for someone without their consent.

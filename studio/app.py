@@ -13,8 +13,10 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from PIL import Image, UnidentifiedImageError
 
+from studio.download_model import download_snapshot
 from studio.pipeline import (
-    LIPDUB_FILES, LIPDUB_LORA_FILE, LIPDUB_LORA_REPO, RenderRequest, VIDEO_MODELS, VOICE_MODEL,
+    DEFAULT_VOICE_PROMPT_FILE, DEFAULT_VOICE_PROMPT_TEXT, LIPDUB_FILES, LIPDUB_LORA_FILE,
+    LIPDUB_LORA_REPO, RenderRequest, VIDEO_MODELS, VOICE_MODEL,
     lipdub_command, lipdub_download_command, lipdub_lora_download_command,
     model_download_command, mux_command, run_command, video_command, voice_command,
 )
@@ -79,7 +81,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             runtime = Path(os.environ.get("VIDEO_RUNTIME", str(ROOT / ".runtime" / "ltx-2-mlx")))
             if not (runtime / ".venv").is_dir():
                 raise RuntimeError("Video runtime not installed. Run ./scripts/install-video.sh first.")
-            if reference and importlib.util.find_spec("mlx_audio") is None:
+            if script and importlib.util.find_spec("mlx_audio") is None:
                 raise RuntimeError(
                     "Voice runtime not installed. Run uv sync --python cpython-3.12-macos-aarch64 --extra voice."
                 )
@@ -109,14 +111,25 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             if not video.is_file():
                 raise RuntimeError("Video engine returned without creating an MP4.")
             final = video
-            if reference:
-                update(job_id, stage="Cloning voice from reference")
-                normalized = folder / "reference.wav"
-                run_command([
-                    "ffmpeg", "-y", "-i", str(reference), "-vn", "-ac", "1",
-                    "-ar", "24000", str(normalized),
-                ], timeout=120)
-                run_command(voice_command(script, normalized, transcript, folder, sys.executable), timeout=1200)
+            if script:
+                if reference:
+                    update(job_id, stage="Cloning voice from reference")
+                    speech_reference = folder / "reference.wav"
+                    run_command([
+                        "ffmpeg", "-y", "-i", str(reference), "-vn", "-ac", "1",
+                        "-ar", "24000", str(speech_reference),
+                    ], timeout=120)
+                    speech_transcript = transcript
+                else:
+                    update(job_id, stage="Preparing default voice")
+                    speech_reference = download_snapshot(
+                        VOICE_MODEL, [DEFAULT_VOICE_PROMPT_FILE],
+                    ) / DEFAULT_VOICE_PROMPT_FILE
+                    speech_transcript = DEFAULT_VOICE_PROMPT_TEXT
+                    update(job_id, stage="Generating speech with default voice")
+                run_command(voice_command(
+                    script, speech_reference, speech_transcript, folder, sys.executable,
+                ), timeout=1200)
                 clips = sorted(folder.glob("narration*.wav"))
                 if not clips:
                     raise RuntimeError("Speech engine returned without creating a WAV file.")
@@ -133,13 +146,13 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                     ), timeout=7200)
                     if not lipdub_video.is_file():
                         raise RuntimeError("LipDub returned without creating an MP4.")
-                    update(job_id, stage="Adding original cloned narration")
+                    update(job_id, stage="Adding original narration")
                     run_command(mux_command(lipdub_video, clips[-1], final), timeout=120)
                 else:
                     update(job_id, stage="Adding narration")
                     run_command(mux_command(video, clips[-1], final), timeout=120)
             update(job_id, status="complete", stage="Ready", video=f"/api/jobs/{job_id}/video",
-                   audio=f"/api/jobs/{job_id}/audio" if reference else None)
+                   audio=f"/api/jobs/{job_id}/audio" if script else None)
         except Exception as exc:
             update(job_id, status="failed", stage="Failed", error=str(exc)[-3000:])
 
@@ -157,7 +170,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     def models():
         return {
             "video": VIDEO_MODELS,
-            "voice": {"csm-1b": {"repo": VOICE_MODEL, "reference": "5-15 seconds of clean speech"}},
+            "voice": {"csm-1b": {"repo": VOICE_MODEL, "reference": "optional; 5-15 seconds of clean speech for cloning"}},
             "lip_sync": {"dub-it": {"repo": LIPDUB_LORA_REPO, "gated": True, "experimental": True}},
         }
 
@@ -178,10 +191,12 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             raise HTTPException(422, str(exc)) from exc
         if len(script) > 1000 or len(reference_text) > 500:
             raise HTTPException(422, "Script or reference transcript is too long.")
-        if lip_sync and (voice is None or not script.strip() or not reference_text.strip()):
-            raise HTTPException(422, "Lip sync requires a voice sample, transcript, and words to speak.")
-        if script.strip() and (voice is None or not reference_text.strip()):
-            raise HTTPException(422, "Voice reference and its transcript are required for a narration script.")
+        if lip_sync and not script.strip():
+            raise HTTPException(422, "Lip sync requires words to speak.")
+        if voice and not reference_text.strip():
+            raise HTTPException(422, "Provide the transcript of the uploaded voice sample.")
+        if reference_text.strip() and voice is None:
+            raise HTTPException(422, "Upload a voice sample for its transcript, or leave the transcript empty.")
         if voice and not script.strip():
             raise HTTPException(422, "Provide a narration script when uploading a voice reference.")
         if voice and not consent:
@@ -194,7 +209,9 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         with app.state.lock:
             app.state.jobs[job_id] = {
                 "id": job_id, "status": "queued", "stage": "Waiting for GPU",
-                "model": model, "lip_sync": lip_sync, "error": None,
+                "model": model, "lip_sync": lip_sync,
+                "voice_mode": "cloned" if reference else "default" if script.strip() else "none",
+                "error": None,
             }
         app.state.executor.submit(process, job_id, request, script.strip(), reference, reference_text.strip(), lip_sync)
         return app.state.jobs[job_id]

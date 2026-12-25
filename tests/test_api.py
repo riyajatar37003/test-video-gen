@@ -1,7 +1,9 @@
 import importlib
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
 
 from studio.app import create_app
@@ -23,19 +25,99 @@ def test_submit_rejects_bad_frame_count_without_starting_job(tmp_path):
         assert "8n + 1" in response.json()["detail"]
 
 
-def test_voice_requires_reference_and_transcript(tmp_path):
+def test_uploaded_voice_requires_transcript(tmp_path):
     with TestClient(create_app(tmp_path)) as client:
-        response = client.post("/api/jobs", data={"prompt": "A crane shot", "script": "Narration"})
+        response = client.post(
+            "/api/jobs",
+            data={"prompt": "A crane shot", "script": "Narration", "consent": "true"},
+            files={"voice": ("sample.wav", b"RIFFsample", "audio/wav")},
+        )
         assert response.status_code == 422
-        assert "reference" in response.json()["detail"].lower()
+        assert "transcript" in response.json()["detail"].lower()
 
 
-def test_lip_sync_requires_consent_and_a_cloned_voice(tmp_path):
+def test_uploaded_voice_requires_cloning_consent(tmp_path):
+    with TestClient(create_app(tmp_path)) as client:
+        response = client.post(
+            "/api/jobs",
+            data={"prompt": "A crane shot", "script": "Narration", "reference_text": "Sample words"},
+            files={"voice": ("sample.wav", b"RIFFsample", "audio/wav")},
+        )
+    assert response.status_code == 422
+    assert "permission" in response.json()["detail"].lower()
+    assert not list(tmp_path.iterdir())
+
+
+def test_lip_sync_requires_narration_script(tmp_path):
     with TestClient(create_app(tmp_path)) as client:
         response = client.post("/api/jobs", data={"prompt": "A speaking person", "lip_sync": "true"})
         assert response.status_code == 422
-        assert "voice" in response.json()["detail"].lower()
+        assert "words to speak" in response.json()["detail"].lower()
         assert not list(tmp_path.iterdir())
+
+
+def test_default_voice_and_lip_sync_can_be_queued_without_cloning_consent(tmp_path):
+    app = create_app(tmp_path)
+    calls = []
+    app.state.executor.submit = lambda fn, *args: calls.append(args)
+    with TestClient(app) as client:
+        for lip_sync in ("false", "true"):
+            response = client.post(
+                "/api/jobs",
+                data={"prompt": "A person speaking", "script": "Hello there", "lip_sync": lip_sync},
+            )
+            assert response.status_code == 202
+            assert response.json()["lip_sync"] is (lip_sync == "true")
+    assert all(args[3] is None for args in calls)
+
+
+def test_default_voice_uses_public_preset_without_gated_download(tmp_path, monkeypatch):
+    app_module = importlib.import_module("studio.app")
+    monkeypatch.setattr(
+        app_module, "importlib",
+        SimpleNamespace(util=SimpleNamespace(find_spec=lambda name: object())),
+    )
+    runtime = tmp_path / "ltx-2-mlx"
+    (runtime / ".venv").mkdir(parents=True)
+    (tmp_path / "models" / "ltx-2.3-q4").mkdir(parents=True)
+    preset = tmp_path / "csm" / "prompts" / "conversational_a.wav"
+    preset.parent.mkdir(parents=True)
+    preset.touch()
+    requested_files = []
+
+    def cached_prompt(repo, files):
+        requested_files.append((repo, files))
+        return preset.parent.parent
+
+    monkeypatch.setattr(
+        app_module, "download_snapshot", cached_prompt,
+    )
+    monkeypatch.setenv("VIDEO_RUNTIME", str(runtime))
+    commands = []
+
+    def run_without_models(command, timeout=3600):
+        commands.append(command)
+        if "--output_path" in command:
+            (Path(command[command.index("--output_path") + 1]) / "narration.wav").touch()
+        elif "--output" in command:
+            Path(command[command.index("--output") + 1]).touch()
+        elif command[0] == "ffmpeg":
+            Path(command[-1]).touch()
+        return ""
+
+    monkeypatch.setattr(app_module, "run_command", run_without_models)
+    app = create_app(tmp_path / "jobs")
+    app.state.executor.submit = lambda fn, *args: fn(*args)
+    with TestClient(app) as client:
+        response = client.post("/api/jobs", data={"prompt": "A person speaking", "script": "Hello"})
+        assert response.status_code == 202
+        assert response.json()["status"] == "complete"
+        assert response.json()["audio"].endswith("/audio")
+    speech = next(cmd for cmd in commands if "mlx_audio.tts.generate" in cmd)
+    assert speech[speech.index("--ref_audio") + 1] == str(preset)
+    assert speech[speech.index("--ref_text") + 1].startswith("like revising for an exam")
+    assert [cmd[0] for cmd in commands] == ["uv", sys.executable, "ffmpeg"]
+    assert requested_files == [("mlx-community/csm-1b", ["prompts/conversational_a.wav"])]
 
 
 def test_lip_sync_job_is_queued_only_with_consented_voice(tmp_path):
@@ -56,7 +138,8 @@ def test_lip_sync_job_is_queued_only_with_consented_voice(tmp_path):
     assert calls[0][1][-1] is True
 
 
-def test_missing_voice_runtime_fails_before_model_download(tmp_path, monkeypatch):
+@pytest.mark.parametrize("clone_voice", [True, False])
+def test_missing_voice_runtime_fails_before_model_download(tmp_path, monkeypatch, clone_voice):
     app = create_app(tmp_path)
     app.state.executor.submit = lambda fn, *args: fn(*args)
     app_module = importlib.import_module("studio.app")
@@ -72,14 +155,16 @@ def test_missing_voice_runtime_fails_before_model_download(tmp_path, monkeypatch
     with TestClient(app) as client:
         response = client.post(
             "/api/jobs",
-            data={"prompt": "A person speaking", "script": "Hi", "reference_text": "My voice", "consent": "true"},
-            files={"voice": ("sample.wav", b"RIFFsample", "audio/wav")},
+            data={"prompt": "A person speaking", "script": "Hi",
+                  **({"reference_text": "My voice", "consent": "true"} if clone_voice else {})},
+            files={"voice": ("sample.wav", b"RIFFsample", "audio/wav")} if clone_voice else None,
         )
     assert response.json()["status"] == "failed"
     assert "--extra voice" in response.json()["error"]
 
 
-def test_lip_sync_runs_after_cloning_and_remuxes_original_voice(tmp_path, monkeypatch):
+@pytest.mark.parametrize("clone_voice", [True, False])
+def test_lip_sync_runs_after_speech_and_remuxes_original_voice(tmp_path, monkeypatch, clone_voice):
     app_module = importlib.import_module("studio.app")
     monkeypatch.setattr(
         app_module, "importlib",
@@ -94,6 +179,13 @@ def test_lip_sync_runs_after_cloning_and_remuxes_original_voice(tmp_path, monkey
     lora = tmp_path / "models" / "lipdub-lora"
     lora.mkdir()
     (lora / LIPDUB_LORA_FILE).touch()
+    preset = tmp_path / "csm" / "prompts" / "conversational_a.wav"
+    preset.parent.mkdir(parents=True)
+    preset.touch()
+    monkeypatch.setattr(
+        app_module, "download_snapshot",
+        lambda repo, files: preset.parent.parent if repo == "mlx-community/csm-1b" else None,
+    )
     monkeypatch.setenv("VIDEO_RUNTIME", str(runtime))
     commands = []
 
@@ -114,15 +206,19 @@ def test_lip_sync_runs_after_cloning_and_remuxes_original_voice(tmp_path, monkey
         response = client.post(
             "/api/jobs",
             data={
-                "prompt": "A person speaking", "script": "Hello", "reference_text": "This is my voice",
-                "consent": "true", "lip_sync": "true",
+                "prompt": "A person speaking", "script": "Hello", "lip_sync": "true",
+                **({"reference_text": "This is my voice", "consent": "true"} if clone_voice else {}),
             },
-            files={"voice": ("sample.wav", b"RIFFsample", "audio/wav")},
+            files={"voice": ("sample.wav", b"RIFFsample", "audio/wav")} if clone_voice else None,
         )
     assert response.json()["status"] == "complete"
     job_id = response.json()["id"]
     lipdub_index = next(i for i, cmd in enumerate(commands) if "lipdub" in cmd)
     assert any("mlx_audio.tts.generate" in cmd for cmd in commands[:lipdub_index])
+    speech = next(cmd for cmd in commands if "mlx_audio.tts.generate" in cmd)
+    assert speech[speech.index("--ref_audio") + 1] == (
+        str(tmp_path / "jobs" / job_id / "reference.wav") if clone_voice else str(preset)
+    )
     assert any(str(tmp_path / "jobs" / job_id / "dub-reference.mp4") == cmd[-1] for cmd in commands[:lipdub_index])
     assert commands[-1][0] == "ffmpeg"
     assert str(tmp_path / "jobs" / job_id / "narration.wav") in commands[-1]

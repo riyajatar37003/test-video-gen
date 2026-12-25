@@ -16,9 +16,9 @@ Use the negative prompt for *specific* problems (for example "watermark, warped 
 
 ## Give voice the same care as image
 
-Record a single speaker, close to the microphone, in a quiet room. Trim to 5–15 seconds; avoid music and overlapping voices. Type the actual words in that reference sample. Write a new script that fits your clip's duration (roughly 2 seconds for 49 frames at 24 fps). Without the optional Lip-sync checkbox, speech is layered as a voiceover and does not animate lips. Clone only your own voice or a voice you have explicit permission to use.
+For a narrated scene, type a short script that fits the clip's duration (roughly 2 seconds for 49 frames at 24 fps). With no sample, CSM speaks it in its default voice. To clone a specific speaker instead, record them close to the microphone in a quiet room; trim to 5–15 seconds, avoid music and overlapping voices, and type the actual words in the sample. Without the optional Lip-sync checkbox, speech is layered as a voiceover and does not animate lips. Clone only your own voice or a voice you have explicit permission to use.
 
-For a visible speaking face, **Lip-sync** runs a separate experimental LTX-2.3 LipDub pass after cloning the voice. Use a front-facing person or character and a short script that fits the shot; a fox sample or an off-screen narrator is not a useful test. LipDub requires a gated LoRA, additional weights, and substantial disk space; it may change the subject's face. See [model setup and license requirements](MODELS.md#optional-lip-sync). This path has not been end-to-end validated on a 24 GB Mac.
+For a visible speaking face, **Lip-sync** runs a separate experimental LTX-2.3 LipDub pass after producing default or cloned narration. Use a front-facing person or character and a short script that fits the shot; a fox sample or an off-screen narrator is not a useful test. LipDub requires a gated LoRA, additional weights, and substantial disk space; it may change the subject's face. See [model setup and license requirements](MODELS.md#optional-lip-sync). This path has not been end-to-end validated on a 24 GB Mac.
 
 ## When a render goes wrong
 

@@ -26,6 +26,16 @@ VIDEO_MODELS = {
     },
 }
 VOICE_MODEL = "mlx-community/csm-1b"
+DEFAULT_VOICE_PROMPT_FILE = "prompts/conversational_a.wav"
+# Match MLX Audio's preset transcript to the public prompt instead of its gated upstream copy.
+DEFAULT_VOICE_PROMPT_TEXT = (
+    "like revising for an exam I'd have to try and like keep up the momentum because I'd "
+    "start really early I'd be like okay I'm gonna start revising now and then like "
+    "you're revising for ages and then I just like start losing steam I didn't do that "
+    "for the exam we had recently to be fair that was a more of a last minute scenario "
+    "but like yeah I'm trying to like yeah I noticed this yesterday that like Mondays I "
+    "sort of start the day with this not like a panic but like a"
+)
 LIPDUB_LORA_REPO = "Lightricks/LTX-2.3-22b-IC-LoRA-DubIt"
 LIPDUB_LORA_FILE = "ltx-2.3-22b-ic-lora-dubit-0.9.safetensors"
 LIPDUB_FILES = (
