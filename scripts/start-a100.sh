@@ -8,6 +8,7 @@ TOOL="${EAI_GPU_SCRIPT:-/Users/riyaj.atar/Documents/offglide/my-paper/gpu/eai_gp
 mkdir -p "$ROOT/.runtime"
 BUNDLE="$(mktemp -d "$ROOT/.runtime/frameforge-a100.XXXXXX")"
 trap 'rm -r "$BUNDLE"' EXIT
+chmod 755 "$BUNDLE"
 mkdir "$BUNDLE/a100_worker"
 cp "$ROOT/a100_worker/"{__init__,app,inference}.py "$BUNDLE/a100_worker/"
 cp "$ROOT/a100_worker/requirements.txt" "$BUNDLE/a100_worker/requirements.txt"
@@ -19,6 +20,6 @@ export EAI_CPU="${EAI_CPU:-16}"
 export EAI_MEM="${EAI_MEM:-128}"
 export EAI_MAX_HOURS="${EAI_MAX_HOURS:-4}"
 export EAI_TUNNEL=1
-export EAI_IMAGE="${EAI_IMAGE:-pytorch/pytorch:2.7.1-cuda12.8-cudnn9-runtime}"
-"$TOOL" submit frameforge_a100 "$BUNDLE" -- \
-  bash -c 'set -e; python --version; python -m pip install -r a100_worker/requirements.txt; exec python -m uvicorn a100_worker.app:app --host 0.0.0.0 --port 8000'
+export EAI_IMAGE="${EAI_IMAGE:-vllm/vllm-openai:latest}"
+"$TOOL" submit frameforge_a100_cuda "$BUNDLE" -- \
+  bash -c 'set -e; python3 --version; python3 -m pip install -r a100_worker/requirements.txt; exec python3 -m uvicorn a100_worker.app:app --host 0.0.0.0 --port 8000'

@@ -14,7 +14,7 @@ def generate(
     url: str, prompt: str, negative_prompt: str, guidance: float,
     frames: int, width: int, height: int, seed: int, output: Path,
     image: Path | None = None, client: httpx.Client | None = None,
-    poll_interval: float = 2,
+    poll_interval: float = 2, resume_job_id: str | None = None,
 ) -> None:
     endpoint = urlsplit(url)
     if endpoint.scheme != "http" or endpoint.hostname not in {"127.0.0.1", "localhost"} or endpoint.username:
@@ -23,24 +23,33 @@ def generate(
     with ExitStack() as stack:
         if client is None:
             client = stack.enter_context(httpx.Client(timeout=30))
-        form = {
-            "prompt": prompt, "negative_prompt": negative_prompt,
-            "guidance": str(guidance), "frames": str(frames),
-            "width": str(width), "height": str(height), "seed": str(seed),
-        }
-        files = None
-        if image:
-            image_file = stack.enter_context(image.open("rb"))
-            files = {"image": (image.name, image_file, mimetypes.guess_type(image.name)[0])}
         try:
-            response = client.post(f"{base}/jobs", data=form, files=files)
-            response.raise_for_status()
-            job_id = response.json()["id"]
-            print(f"A100 job {job_id} submitted", flush=True)
+            if resume_job_id:
+                job_id = resume_job_id
+                print(f"Reattaching to A100 job {job_id}", flush=True)
+            else:
+                form = {
+                    "prompt": prompt, "negative_prompt": negative_prompt,
+                    "guidance": str(guidance), "frames": str(frames),
+                    "width": str(width), "height": str(height), "seed": str(seed),
+                }
+                files = None
+                if image:
+                    image_file = stack.enter_context(image.open("rb"))
+                    files = {"image": (image.name, image_file, mimetypes.guess_type(image.name)[0])}
+                response = client.post(f"{base}/jobs", data=form, files=files)
+                response.raise_for_status()
+                job_id = response.json()["id"]
+                print(f"A100 job {job_id} submitted", flush=True)
             last_line = 0
             last_cache = -100_000_000
             while True:
-                response = client.get(f"{base}/jobs/{job_id}")
+                try:
+                    response = client.get(f"{base}/jobs/{job_id}")
+                except httpx.TimeoutException:
+                    print("A100 status is busy; retrying the same job", flush=True)
+                    time.sleep(poll_interval)
+                    continue
                 response.raise_for_status()
                 job = response.json()
                 offset = job.get("log_offset", 0)
@@ -75,7 +84,7 @@ def generate(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Render video on a tunneled A100 GPU")
     parser.add_argument("--url", required=True)
-    parser.add_argument("--prompt", required=True)
+    parser.add_argument("--prompt", default="")
     parser.add_argument("--negative-prompt", default="")
     parser.add_argument("--guidance", type=float, default=3)
     parser.add_argument("--frames", type=int, default=25)
@@ -83,10 +92,14 @@ def main() -> None:
     parser.add_argument("--height", type=int, default=320)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--image", type=Path)
+    parser.add_argument("--resume-job-id")
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
+    if not args.resume_job_id and not args.prompt:
+        parser.error("--prompt is required to submit a new render.")
     generate(args.url, args.prompt, args.negative_prompt, args.guidance,
-             args.frames, args.width, args.height, args.seed, args.output, args.image)
+             args.frames, args.width, args.height, args.seed, args.output, args.image,
+             resume_job_id=args.resume_job_id)
 
 
 if __name__ == "__main__":

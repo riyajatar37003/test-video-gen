@@ -74,3 +74,43 @@ def test_client_rejects_non_local_endpoint(tmp_path):
     with pytest.raises(ValueError, match="local Element AI tunnel"):
         generate("http://example.org:8800", "A fox", "", 3, 25, 512, 320, 5,
                  Path(tmp_path / "video.mp4"))
+
+
+def test_client_retries_transient_status_timeout_without_resubmitting(tmp_path):
+    requests = []
+    statuses = iter(["timeout", "complete"])
+
+    def fake_server(request):
+        requests.append(request)
+        if request.method == "POST":
+            return httpx.Response(202, json={"id": "remote-job"})
+        if request.url.path.endswith("/video"):
+            return httpx.Response(200, content=b"video output")
+        if next(statuses) == "timeout":
+            raise httpx.ReadTimeout("busy loading weights", request=request)
+        return httpx.Response(200, json={"status": "complete", "logs": []})
+
+    with httpx.Client(transport=httpx.MockTransport(fake_server)) as client:
+        generate("http://127.0.0.1:8800", "A fox", "", 3, 25, 512, 320, 5,
+                 tmp_path / "video.mp4", client=client, poll_interval=0)
+    assert (tmp_path / "video.mp4").read_bytes() == b"video output"
+    assert sum(request.method == "POST" for request in requests) == 1
+
+
+def test_client_can_resume_existing_remote_job_without_another_post(tmp_path):
+    requests = []
+
+    def fake_server(request):
+        requests.append(request)
+        if request.method == "POST":
+            raise AssertionError("Resuming must not start another GPU render")
+        if request.url.path.endswith("/video"):
+            return httpx.Response(200, content=b"existing video")
+        return httpx.Response(200, json={"status": "complete", "logs": []})
+
+    with httpx.Client(transport=httpx.MockTransport(fake_server)) as client:
+        generate("http://127.0.0.1:8800", "A fox", "", 3, 25, 512, 320, 5,
+                 tmp_path / "video.mp4", client=client, poll_interval=0,
+                 resume_job_id="remote-job")
+    assert (tmp_path / "video.mp4").read_bytes() == b"existing video"
+    assert all(request.method == "GET" for request in requests)
