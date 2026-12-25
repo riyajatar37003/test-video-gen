@@ -2,9 +2,32 @@
 
 import argparse
 from pathlib import Path
+import time
+from typing import Callable
 
-from huggingface_hub import snapshot_download
 
+def download_snapshot(
+    repo: str,
+    files: list[str],
+    fetch: Callable[..., str] | None = None,
+    pause: Callable[[float], None] = time.sleep,
+) -> Path:
+    import httpx
+
+    if fetch is None:
+        from huggingface_hub import snapshot_download
+
+        fetch = snapshot_download
+
+    for attempt in range(1, 129):
+        try:
+            return Path(fetch(repo_id=repo, allow_patterns=files, max_workers=2))
+        except httpx.TransportError as exc:
+            if attempt == 128:
+                raise RuntimeError("Model download interrupted 128 times; check your network.") from exc
+            print(f"Network interrupted; resuming cached model download (retry {attempt}/128).", flush=True)
+            pause(min(attempt, 5))
+    raise RuntimeError("Model download retry loop ended unexpectedly.")
 
 def main() -> None:
     parser = argparse.ArgumentParser()
@@ -12,7 +35,7 @@ def main() -> None:
     parser.add_argument("--destination", type=Path, required=True)
     parser.add_argument("--files", nargs="+", required=True)
     args = parser.parse_args()
-    snapshot = Path(snapshot_download(repo_id=args.repo, allow_patterns=args.files, max_workers=2))
+    snapshot = download_snapshot(args.repo, args.files)
     missing = [filename for filename in args.files if not (snapshot / filename).is_file()]
     if missing:
         raise RuntimeError(f"Model download incomplete: {', '.join(missing)}")
