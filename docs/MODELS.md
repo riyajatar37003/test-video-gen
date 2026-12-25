@@ -8,6 +8,7 @@ Run these commands from the `frameforge-local` repository root. Model weights ar
 | --- | --- | --- | --- |
 | Recommended video (q4) | [`dgrauet/ltx-2.3-mlx-q4`](https://huggingface.co/dgrauet/ltx-2.3-mlx-q4) | About 19.5 GB decimal (18 GiB) of one-stage files | First q4 render or pre-download |
 | Higher-bit video (q8) | [`dgrauet/ltx-2.3-mlx-q8`](https://huggingface.co/dgrauet/ltx-2.3-mlx-q8) | About 28.8 GB decimal of one-stage files | First q8 render or pre-download |
+| Experimental A100 CUDA video | [`diffusers/LTX-2.3-Diffusers`](https://huggingface.co/diffusers/LTX-2.3-Diffusers) | About 101 GB of listed weight files; allow 130 GB free on Element AI data volume | First A100 render only, cached remotely; see [A100 setup](A100.md) |
 | Shared text encoder | [`mlx-community/gemma-3-12b-it-4bit`](https://huggingface.co/mlx-community/gemma-3-12b-it-4bit) | About 8 GB decimal (7.5 GiB) | First video inference or pre-download; shared by q4 and q8 |
 | Optional narration / voice cloning | [`mlx-community/csm-1b`](https://huggingface.co/mlx-community/csm-1b) | About 6.2 GB decimal | First narration with a script, default voice or cloned; requires the `voice` extra |
 | Optional LipDub LoRA | [`Lightricks/LTX-2.3-22b-IC-LoRA-DubIt`](https://huggingface.co/Lightricks/LTX-2.3-22b-IC-LoRA-DubIt) | About 2.47 GB decimal, plus ~11.32 GB distilled transformer and ~1 GB spatial upscaler for q4 (more for q8) | First lip sync or `--lip-sync` pre-download; gated license |

@@ -16,6 +16,7 @@ ONE_STAGE_FILES = (
     "vae_encoder.safetensors", "vae_decoder.safetensors",
     "audio_vae.safetensors", "vocoder.safetensors",
 )
+A100_MODEL = "ltx-2.3-a100"
 VIDEO_MODELS = {
     "ltx-2.3-q4": {
         "repo": "dgrauet/ltx-2.3-mlx-q4",
@@ -28,6 +29,12 @@ VIDEO_MODELS = {
         "label": "LTX-2.3 q8",
         "memory": "24 GB with low-RAM streaming; 32 GB+ preferred",
         "download": "~29 GB one-stage weights + ~8 GB Gemma text encoder",
+    },
+    A100_MODEL: {
+        "repo": "diffusers/LTX-2.3-Diffusers",
+        "label": "LTX-2.3 / A100 (experimental)",
+        "memory": "A100 80 GB with CPU offload",
+        "download": "CUDA weights cached on the Element AI data volume",
     },
 }
 VOICE_MODEL = "mlx-community/csm-1b"
@@ -55,7 +62,7 @@ def model_files() -> tuple[str, ...]:
 
 
 def model_download_command(model: str, runtime: Path) -> list[str]:
-    if model not in VIDEO_MODELS:
+    if model not in VIDEO_MODELS or model == A100_MODEL:
         raise ValueError("Unsupported model.")
     return [
         "uv", "run", "--project", str(runtime), "--python", "cpython-3.12-macos-aarch64",
@@ -67,7 +74,7 @@ def model_download_command(model: str, runtime: Path) -> list[str]:
 
 
 def lipdub_download_command(model: str, runtime: Path) -> list[str]:
-    if model not in VIDEO_MODELS:
+    if model not in VIDEO_MODELS or model == A100_MODEL:
         raise ValueError("Unsupported model.")
     destination = runtime.parent / "models" / model
     if not destination.is_dir():
@@ -126,6 +133,8 @@ class RenderRequest:
 
 def video_command(request: RenderRequest, output: Path, runtime: Path) -> list[str]:
     request.validate()
+    if request.model == A100_MODEL:
+        raise ValueError("Use the A100 video command for CUDA generation.")
     command = [
         "uv", "run", "--project", str(runtime), "--python", "cpython-3.12-macos-aarch64",
         "--no-sync", "ltx-2-mlx",
@@ -135,6 +144,23 @@ def video_command(request: RenderRequest, output: Path, runtime: Path) -> list[s
         "--cfg-scale", str(request.guidance), "--low-ram",
         "--height", str(request.height), "--width", str(request.width),
         "--frames", str(request.frames), "--frame-rate", "24",
+        "--seed", str(request.seed), "--output", str(output),
+    ]
+    if request.image:
+        command.extend(["--image", str(request.image)])
+    return command
+
+
+def a100_video_command(request: RenderRequest, output: Path, python: str, url: str) -> list[str]:
+    request.validate()
+    if request.model != A100_MODEL:
+        raise ValueError("Select the A100 model for remote generation.")
+    command = [
+        python, "-m", "studio.remote_video",
+        "--url", url, "--prompt", request.prompt,
+        "--negative-prompt", request.negative_prompt,
+        "--guidance", str(request.guidance), "--frames", str(request.frames),
+        "--width", str(request.width), "--height", str(request.height),
         "--seed", str(request.seed), "--output", str(output),
     ]
     if request.image:

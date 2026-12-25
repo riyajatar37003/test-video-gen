@@ -10,14 +10,14 @@
 <body>
   <header class="topbar">
     <a href="/" class="brand" aria-label="Frameforge home"><span class="brand-mark">F<span>◦</span></span> FRAMEFORGE <small>LOCAL STUDIO</small></a>
-    <span class="local-pill"><span class="pulse"></span> ON YOUR MAC · PRIVATE BY DESIGN</span>
-    <a href="https://github.com/dgrauet/ltx-2-mlx" target="_blank" rel="noopener" class="top-link">Engine ↗</a>
+    <span class="local-pill"><span class="pulse"></span> <span id="privacy-label">ON YOUR MAC · PRIVATE BY DESIGN</span></span>
+    <a id="engine-link" href="https://github.com/dgrauet/ltx-2-mlx" target="_blank" rel="noopener" class="top-link">Engine ↗</a>
   </header>
   <main>
     <section class="intro">
       <div class="eyebrow"><span class="rule"></span> YOUR IDEAS, IN MOTION <span class="rule"></span> VOL. 01</div>
       <h1>Make a scene<span class="period">.</span><br><em>Make it yours.</em></h1>
-      <p>Turn a thought or a still frame into a moving story. Direct the shot, shape the mood, and give it a voice — all on your Mac.</p>
+      <p>Turn a thought or a still frame into a moving story. Direct the shot, shape the mood, and render locally or on an optional A100.</p>
       <div class="intro-stamp">APPLE SILICON<br>24 GB FRIENDLY<br><span>↘</span></div>
     </section>
 
@@ -40,10 +40,11 @@
         <label for="negative_prompt">Things to avoid</label>
         <input id="negative_prompt" name="negative_prompt" value="blurry, distorted, watermark, text" maxlength="1000" placeholder="e.g. jitter, blur, watermark">
         <div class="triple-row">
-          <div><label for="model">Model</label><select id="model" name="model"><option value="ltx-2.3-q4">LTX-2.3 · q4 / 24 GB</option><option value="ltx-2.3-q8">LTX-2.3 · q8 / slower</option></select></div>
+          <div><label for="model">Model</label><select id="model" name="model"><option value="ltx-2.3-q4">LTX-2.3 · q4 / 24 GB</option><option value="ltx-2.3-q8">LTX-2.3 · q8 / slower</option><option value="ltx-2.3-a100">LTX-2.3 · A100 GPU / experimental</option></select></div>
           <div><label for="frames">Length</label><select id="frames" name="frames"><option value="25">1 sec · 25 frames</option><option value="49" selected>2 sec · 49 frames</option><option value="73">3 sec · 73 frames</option><option value="97">4 sec · 97 frames</option></select></div>
           <div><label for="seed">Seed</label><input type="number" id="seed" name="seed" value="42" min="0" max="4294967295"></div>
         </div>
+        <p class="field-hint">A100 uploads the prompt and optional reference image to Element AI. Voice remains on this Mac; Lip-sync is not available with this model. <a href="/docs/A100.md">Setup ↗</a></p>
         <div class="range-line"><label for="guidance">Prompt guidance <span class="hint-icon" title="Classifier-free guidance: higher follows the words more closely, but may look less natural.">ⓘ</span></label><strong id="guidance-value">3.0</strong></div>
         <input type="range" id="guidance" name="guidance" min="1" max="8" step="0.5" value="3">
         <div class="scale"><span>MORE NATURAL</span><span>MORE LITERAL</span></div>
@@ -65,7 +66,7 @@
       </form>
 
       <aside class="stage-panel">
-        <div class="stage-heading"><span>THE VIEWFINDER</span><span>24 FPS / LOCAL</span></div>
+        <div class="stage-heading"><span>THE VIEWFINDER</span><span id="backend-label">24 FPS / LOCAL</span></div>
         <div class="viewfinder" id="viewfinder">
           <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
           <div class="viewfinder-center" id="stage-content"><div class="aperture">✳</div><span class="standby">YOUR NEXT FRAME<br>STARTS HERE</span><small>Compose a scene to get started</small></div>

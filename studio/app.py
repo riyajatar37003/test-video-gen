@@ -18,9 +18,9 @@ from PIL import Image, UnidentifiedImageError
 
 from studio.download_model import download_snapshot
 from studio.pipeline import (
-    DEFAULT_VOICE_PROMPT_FILE, DEFAULT_VOICE_PROMPT_TEXT, LIPDUB_FILES, LIPDUB_LORA_FILE,
+    A100_MODEL, DEFAULT_VOICE_PROMPT_FILE, DEFAULT_VOICE_PROMPT_TEXT, LIPDUB_FILES, LIPDUB_LORA_FILE,
     LIPDUB_LORA_REPO, RenderRequest, VIDEO_MODELS, VOICE_MODEL,
-    lipdub_command, lipdub_download_command, lipdub_lora_download_command,
+    a100_video_command, lipdub_command, lipdub_download_command, lipdub_lora_download_command,
     model_download_command, mux_command, run_command, video_command, voice_command,
 )
 
@@ -129,17 +129,19 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
 
         try:
             runtime = Path(os.environ.get("VIDEO_RUNTIME", str(ROOT / ".runtime" / "ltx-2-mlx")))
-            if not (runtime / ".venv").is_dir():
+            remote = request.model == A100_MODEL
+            if not remote and not (runtime / ".venv").is_dir():
                 raise RuntimeError("Video runtime not installed. Run ./scripts/install-video.sh first.")
             if script and importlib.util.find_spec("mlx_audio") is None:
                 raise RuntimeError(
                     "Voice runtime not installed. Run uv sync --python cpython-3.12-macos-aarch64 --extra voice."
                 )
-            model_dir = runtime.parent / "models" / request.model
-            if not model_dir.is_dir():
-                update(job_id, status="running", stage="Downloading model weights")
-                run_logged(model_download_command(request.model, runtime), timeout=7200)
-            if lip_sync:
+            if not remote:
+                model_dir = runtime.parent / "models" / request.model
+                if not model_dir.is_dir():
+                    update(job_id, status="running", stage="Downloading model weights")
+                    run_logged(model_download_command(request.model, runtime), timeout=7200)
+            if lip_sync and not remote:
                 if not (runtime.parent / "models" / "lipdub-lora" / LIPDUB_LORA_FILE).is_file():
                     update(job_id, status="running", stage="Downloading LipDub LoRA (license required)")
                     try:
@@ -155,9 +157,14 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 if not all((model_dir / filename).is_file() for filename in LIPDUB_FILES):
                     update(job_id, status="running", stage="Downloading lip sync weights")
                     run_logged(lipdub_download_command(request.model, runtime), timeout=7200)
-            update(job_id, status="running", stage="Generating video")
+            update(job_id, status="running", stage="Generating video on A100" if remote else "Generating video")
             video = folder / "video.mp4"
-            run_logged(video_command(request, video, runtime))
+            if remote:
+                run_logged(a100_video_command(
+                    request, video, sys.executable, os.environ["FRAMEFORGE_A100_URL"],
+                ), timeout=7200)
+            else:
+                run_logged(video_command(request, video, runtime))
             if not video.is_file():
                 raise RuntimeError("Video engine returned without creating an MP4.")
             final = video
@@ -210,6 +217,10 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     def index():
         return FileResponse(ROOT / "static" / "index.html")
 
+    @app.get("/docs/A100.md", include_in_schema=False)
+    def a100_guide():
+        return FileResponse(ROOT / "docs" / "A100.md", media_type="text/markdown")
+
     @app.get("/static/{filename}")
     def static(filename: str):
         if filename not in {"app.js", "style.css"}:
@@ -239,6 +250,11 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             request.validate()
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
+        if model == A100_MODEL:
+            if not os.environ.get("FRAMEFORGE_A100_URL"):
+                raise HTTPException(422, "Start the A100 tunnel and set FRAMEFORGE_A100_URL first.")
+            if lip_sync:
+                raise HTTPException(422, "Lip-sync is not available with the A100 video-only backend.")
         if len(script) > 1000 or len(reference_text) > 500:
             raise HTTPException(422, "Script or reference transcript is too long.")
         if lip_sync and not script.strip():
@@ -270,6 +286,9 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     @app.get("/api/jobs/{job_id}")
     def status(job_id: str):
         result = find_job(job_id)
+        if result.get("model") == A100_MODEL:
+            result["download"] = None
+            return result
         if result["status"] in ("queued", "running") and result.get("model") in VIDEO_MODELS:
             result["download"] = {
                 "video_cached_bytes": cached_model_bytes(VIDEO_MODELS[result["model"]]["repo"]),

@@ -1,0 +1,11 @@
+fastapi>=0.115,<1
+uvicorn>=0.34,<1
+python-multipart>=0.0.20,<1
+pillow>=11,<13
+torch>=2.7,<2.9
+transformers>=4.52,<6
+accelerate>=1,<2
+av>=14,<18
+sentencepiece>=0.2,<1
+protobuf>=5,<8
+git+https://github.com/huggingface/diffusers.git@0fe91f0368fa636e43701120873fd4270a2e0915

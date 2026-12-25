@@ -8,7 +8,22 @@ const jobLink = document.querySelector("#job-link");
 const copyJob = document.querySelector("#copy-job");
 const engineLogs = document.querySelector("#engine-logs");
 const logOutput = document.querySelector("#log-output");
+const modelSelect = document.querySelector("#model");
 let previewUrl;
+
+function showBackend(model) {
+  const remote = model === "ltx-2.3-a100";
+  document.querySelector("#backend-label").textContent =
+    remote ? "24 FPS / A100" : "24 FPS / LOCAL";
+  document.querySelector("#privacy-label").textContent =
+    remote ? "ELEMENT AI · REMOTE VIDEO" : "ON YOUR MAC · PRIVATE BY DESIGN";
+  const engine = document.querySelector("#engine-link");
+  engine.href = remote
+    ? "https://huggingface.co/diffusers/LTX-2.3-Diffusers"
+    : "https://github.com/dgrauet/ltx-2-mlx";
+  engine.textContent = remote ? "CUDA Engine ↗" : "Engine ↗";
+}
+modelSelect.addEventListener("change", () => showBackend(modelSelect.value));
 
 document.querySelector("#sample-shot").addEventListener("click", () => {
   form.reset();
@@ -17,6 +32,7 @@ document.querySelector("#sample-shot").addEventListener("click", () => {
   document.querySelector("#prompt").value = "A red fox pauses in a meadow at dusk. The grass sways gently as the camera slowly moves closer. Warm golden backlight, natural motion.";
   document.querySelector("#negative_prompt").value = "blurry, flicker, watermark, text";
   document.querySelector("#model").value = "ltx-2.3-q4";
+  showBackend("ltx-2.3-q4");
   document.querySelector("#frames").value = "25";
   document.querySelector("#width").value = "512";
   document.querySelector("#height").value = "320";
@@ -98,6 +114,7 @@ async function poll(id) {
     const response = await fetch(`/api/jobs/${id}`);
     if (!response.ok) throw new Error("Couldn't read render status.");
     const job = await response.json();
+    showBackend(job.model);
     results.textContent = `${job.status.toUpperCase()} / ${job.stage}`;
     showLogs(job);
     showDownload(job.download);
