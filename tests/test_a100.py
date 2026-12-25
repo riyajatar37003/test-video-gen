@@ -79,3 +79,10 @@ def test_a100_setup_link_has_local_instructions(tmp_path):
         response = client.get("/docs/A100.md")
     assert response.status_code == 200
     assert "EAI_DRY_RUN=1" in response.text
+
+
+def test_ui_script_is_not_cached_across_model_selector_changes(tmp_path):
+    with TestClient(create_app(tmp_path)) as client:
+        response = client.get("/static/app.js")
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"

@@ -225,7 +225,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     def static(filename: str):
         if filename not in {"app.js", "style.css"}:
             raise HTTPException(404)
-        return FileResponse(ROOT / "static" / filename)
+        return FileResponse(ROOT / "static" / filename, headers={"Cache-Control": "no-store"})
 
     @app.get("/api/models")
     def models():

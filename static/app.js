@@ -17,6 +17,12 @@ function showBackend(model) {
     remote ? "24 FPS / A100" : "24 FPS / LOCAL";
   document.querySelector("#privacy-label").textContent =
     remote ? "ELEMENT AI · REMOTE VIDEO" : "ON YOUR MAC · PRIVATE BY DESIGN";
+  document.querySelector("#network-label").textContent =
+    remote ? "ELEMENT AI VIDEO" : "NO CLOUD UPLOADS";
+  document.querySelector("#runtime-label").textContent =
+    remote ? "CUDA / A100" : "MLX / METAL";
+  document.querySelector("#files-label").textContent =
+    remote ? "PROMPT + IMAGE SENT" : "YOUR FILES STAY HERE";
   const engine = document.querySelector("#engine-link");
   engine.href = remote
     ? "https://huggingface.co/diffusers/LTX-2.3-Diffusers"
@@ -24,15 +30,17 @@ function showBackend(model) {
   engine.textContent = remote ? "CUDA Engine ↗" : "Engine ↗";
 }
 modelSelect.addEventListener("change", () => showBackend(modelSelect.value));
+showBackend(modelSelect.value);
 
 document.querySelector("#sample-shot").addEventListener("click", () => {
+  const selectedModel = modelSelect.value;
   form.reset();
+  modelSelect.value = selectedModel;
   imageInput.dispatchEvent(new Event("change"));
   document.querySelector("#voice").dispatchEvent(new Event("change"));
   document.querySelector("#prompt").value = "A red fox pauses in a meadow at dusk. The grass sways gently as the camera slowly moves closer. Warm golden backlight, natural motion.";
   document.querySelector("#negative_prompt").value = "blurry, flicker, watermark, text";
-  document.querySelector("#model").value = "ltx-2.3-q4";
-  showBackend("ltx-2.3-q4");
+  showBackend(selectedModel);
   document.querySelector("#frames").value = "25";
   document.querySelector("#width").value = "512";
   document.querySelector("#height").value = "320";
