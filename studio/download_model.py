@@ -12,7 +12,7 @@ def main() -> None:
     parser.add_argument("--destination", type=Path, required=True)
     parser.add_argument("--files", nargs="+", required=True)
     args = parser.parse_args()
-    snapshot = Path(snapshot_download(repo_id=args.repo, allow_patterns=args.files))
+    snapshot = Path(snapshot_download(repo_id=args.repo, allow_patterns=args.files, max_workers=2))
     missing = [filename for filename in args.files if not (snapshot / filename).is_file()]
     if missing:
         raise RuntimeError(f"Model download incomplete: {', '.join(missing)}")

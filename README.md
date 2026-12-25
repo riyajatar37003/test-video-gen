@@ -56,6 +56,7 @@ bash scripts/run.sh  # automatically uses the bundle if present
 ```
 
 The exported bundle is ignored by Git. Only add a certificate your organization trusts.
+On unreliable connections, a partially downloaded model can be resumed by clicking **Generate my scene** again; the app uses longer download timeouts and two concurrent file downloads.
 
 ## Development
 
