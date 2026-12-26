@@ -11,7 +11,7 @@
   <header class="topbar">
     <a href="/" class="brand" aria-label="Frameforge home"><span class="brand-mark">F<span>◦</span></span> FRAMEFORGE <small>CUT ROOM</small></a>
     <span class="local-pill"><span class="pulse"></span> STITCH ON YOUR MAC · NO GPU NEEDED</span>
-    <a href="/" class="top-link">Back to studio ↗</a>
+    <nav class="cut-nav-links" aria-label="Studio links"><a href="/docs/API.md">API map ↗</a><a href="/">Back to studio ↗</a></nav>
   </header>
   <main>
     <section class="intro cut-intro">
@@ -22,9 +22,20 @@
     </section>
     <div class="workspace cut-workspace">
       <section class="controls" aria-label="Edit clips">
+        <div class="cut-instructions">
+          <div class="eyebrow"><span class="rule"></span> HOW TO USE THE CUT ROOM</div>
+          <ol>
+            <li><strong>Add two or more videos.</strong> Pick a finished shot and press Add shot for each one, or choose MP4/MOV files from your Mac.</li>
+            <li><strong>Arrange the sequence.</strong> Use the arrows to move clips into the order you want.</li>
+            <li><strong>Stitch my film.</strong> Wait for the status and video preview on the right, then click Download your film.</li>
+            <li><strong>Find the file.</strong> It also stays in this repo at <code>.data/&lt;stitch-id&gt;/video.mp4</code>; the exact path appears with the result.</li>
+          </ol>
+          <p>API calls and endpoints: <a href="/docs/API.md">plain-English route map ↗</a> · <a href="/docs">interactive API reference ↗</a></p>
+        </div>
         <div class="section-title"><span class="step">01 / SOURCE MATERIAL</span><span>Collect the shots you want to keep</span></div>
         <label for="source-job">Finished Frameforge shot</label>
         <div class="cut-add-row"><select id="source-job" aria-label="Finished Frameforge shot"><option value="">Loading finished shots…</option></select><button type="button" id="add-job" class="cut-action">Add shot ↗</button></div>
+        <div class="source-inspect" id="source-inspect" hidden><video id="source-preview" controls preload="metadata" playsinline></video><p id="source-details"></p></div>
         <p class="field-hint">Saved shots from this A100 workspace appear here. For clips made in the Mac-only studio, download the MP4 and add it as a file.</p>
         <label for="source-files">Video files <span class="optional">MP4 OR MOV</span></label>
         <label for="source-files" class="file-picker cut-picker"><span class="file-icon">↗</span><span>Add video clips <small>Choose several; up to 500 MB each. Files stay on this Mac.</small></span></label>
@@ -43,6 +54,7 @@
           <div class="viewfinder-center" id="cut-preview"><div class="aperture">✳</div><span class="standby">YOUR SHOTS,<br>ONE STORY.</span><small>Line up clips to build the final cut</small></div>
         </div>
         <div class="result-area" id="cut-status" role="status" aria-live="polite"></div>
+        <p class="cut-output" id="cut-output" hidden>Saved on this Mac: <code id="cut-output-path"></code></p>
         <div class="job-link" id="cut-job" hidden><span>STITCH ID <code id="cut-id"></code></span><div class="job-actions"><a id="cut-url" href="">Open this cut ↗</a></div><small>Refresh safely to check the result; full output is saved in its render.log.</small></div>
         <div class="engine-logs" id="cut-logs" hidden><div class="log-heading"><span>EDIT / LIVE LOG</span><span>UPDATES EVERY 2 SEC</span></div><pre id="cut-log-output"></pre></div>
         <div class="note-card"><span class="note-icon">✳</span><div><strong>Cut for continuity.</strong><p>Keep subject, direction, lighting and camera movement consistent across adjacent shots. An edit joins files; it cannot invent the missing action between them.</p><a href="/docs/STITCHING.md">Read the longer-film guide ↗</a></div></div>

@@ -230,7 +230,8 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             run_command(command, timeout=3600, on_output=lambda line: append_log(job_id, line))
             os.replace(folder / "video.tmp.mp4", folder / "video.mp4")
             update(job_id, status="complete", stage="Ready",
-                   video=f"/api/jobs/{job_id}/video", audio=None)
+                   video=f"/api/jobs/{job_id}/video", audio=None,
+                   output_path=str((folder / "video.mp4").resolve()))
         except Exception as exc:
             update(job_id, status="failed", stage="Failed", error=str(exc)[-1000:])
 
@@ -249,6 +250,10 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     @app.get("/docs/STITCHING.md", include_in_schema=False)
     def stitching_guide():
         return FileResponse(ROOT / "docs" / "STITCHING.md", media_type="text/markdown")
+
+    @app.get("/docs/API.md", include_in_schema=False)
+    def api_guide():
+        return FileResponse(ROOT / "docs" / "API.md", media_type="text/markdown")
 
     @app.get("/static/{filename}")
     def static(filename: str):
@@ -277,9 +282,14 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 continue
             video = metadata.parent / ("final.mp4" if job.get("audio") else "video.mp4")
             if video.is_file():
+                try:
+                    duration = clip_info(video)["duration"]
+                except (ValueError, OSError):
+                    duration = None
                 available.append({
                     "id": job_id, "model": job.get("model", "video"),
-                    "video": f"/api/jobs/{job_id}/video",
+                    "video": f"/api/jobs/{job_id}/video", "duration": duration,
+                    "path": str(video.resolve()),
                 })
         return available[:100]
 
@@ -395,6 +405,9 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     @app.get("/api/jobs/{job_id}")
     def status(job_id: str):
         result = find_job(job_id)
+        if result["status"] == "complete":
+            filename = "final.mp4" if result.get("audio") else "video.mp4"
+            result["output_path"] = str((app.state.data_dir / job_id / filename).resolve())
         if result.get("model") == A100_MODEL:
             result["download"] = None
             return result

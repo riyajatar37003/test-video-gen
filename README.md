@@ -4,6 +4,40 @@
 
 **Longer videos:** Open the [Cut Room](http://127.0.0.1:8001/stitch) to arrange saved shots or upload MP4/MOV clips (including ten-second clips) into one local video, without starting a GPU job. The generator still makes individual shots of up to four seconds. See the [longer-video guide](docs/STITCHING.md) for continuity, audio, and file-size guidance.
 
+### Use the Cut Room
+
+1. If the A100-branch UI is not running, start it in a terminal:
+
+   ```bash
+   cd ~/Projects/frameforge-a100
+   uv run --python cpython-3.12-macos-aarch64 --no-sync \
+     uvicorn studio.app:app --host 127.0.0.1 --port 8001
+   ```
+
+   Open http://127.0.0.1:8001/stitch. **Stitching does not need an A100
+   tunnel or a model download.** To generate new A100 shots, use the worker
+   and tunnel setup in [docs/A100.md](docs/A100.md).
+2. Under **Finished Frameforge shot**, choose a completed video. The selector
+   identifies cuts/shots by type, duration, and the first eight job-ID
+   characters; selecting a shot previews it and shows its full file path.
+   Click **Add shot**. Repeat for a second shot. Alternatively, choose MP4/MOV
+   files under **Add video clips**; you may mix files and finished shots.
+   If an older completed shot is missing from the selector, choose its
+   `.data/<job-id>/video.mp4` (or `final.mp4`) as a file instead.
+3. In **02 / The Sequence**, use the up/down buttons to set the order. Click
+   **Stitch my film** and watch the edit status on the right.
+4. Play or **Download your film** when it finishes. The exact saved path is
+   shown beside the result. A100 branch files live in
+   `/Users/riyaj.atar/Projects/frameforge-a100/.data/<job-id>/video.mp4`
+   (generated videos with narration use `final.mp4`); uploaded source files
+   for a cut remain under `.data/<stitch-id>/sources/`.
+
+The Mac-only UI at `:8000` has its *own* `.data` folder and shot selector.
+To mix videos across the two apps, download an MP4 from one and choose it
+under **Add video clips** in the other. The [API map](docs/API.md) names every
+route and explains the render/stitch flows; the live interactive API list is
+at http://127.0.0.1:8001/docs (JSON schema: `/openapi.json`).
+
 An on-device video + narrated-voice studio for Apple Silicon Macs. Text-to-video and reference-image-to-video normally use the MLX LTX-2.3 engine. Narration uses MLX Audio CSM-1B's preset voice unless you provide a clip to clone a specific speaker; an experimental LipDub option can then animate a speaking character to either voice on local models. The UI exposes a negative prompt, classifier-free guidance (CFG), seed, reference image, and narration. The default q4/q8 workflow stays on your Mac; selecting A100 sends the prompt and optional reference image to Element AI, then copies the MP4 back.
 
 ## Set up on a 24 GB Apple Silicon Mac

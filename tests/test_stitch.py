@@ -6,6 +6,7 @@ import time
 from io import BytesIO
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
@@ -57,7 +58,9 @@ def test_stitch_saved_and_uploaded_clips_in_order_with_audio(tmp_path):
     app = create_app(tmp_path)
     with TestClient(app) as client:
         listed = client.get("/api/clips")
-        assert saved_id in [clip["id"] for clip in listed.json()]
+        clip = next(clip for clip in listed.json() if clip["id"] == saved_id)
+        assert clip["duration"] == pytest.approx(1.0, abs=0.05)
+        assert clip["path"] == str((saved / "video.mp4").resolve())
         response = client.post(
             "/api/stitches",
             data={"clips": json.dumps([{"job": saved_id}, {"upload": 0}])},
@@ -66,6 +69,7 @@ def test_stitch_saved_and_uploaded_clips_in_order_with_audio(tmp_path):
         assert response.status_code == 202
         job = wait_for_stitch(client, response.json()["id"])
         assert job["status"] == "complete"
+        assert job["output_path"] == str((tmp_path / job["id"] / "video.mp4").resolve())
         assert client.get(job["video"]).status_code == 200
     output = tmp_path / job["id"] / "video.mp4"
     info = probe(output)
@@ -100,6 +104,18 @@ def test_cut_room_page_can_be_opened_without_a_gpu(tmp_path):
     assert 'id="source-files"' in response.text
 
 
+def test_cut_room_links_usage_steps_and_api_reference(tmp_path):
+    with TestClient(create_app(tmp_path)) as client:
+        page = client.get("/stitch")
+        guide = client.get("/docs/API.md")
+    assert 'href="/docs"' in page.text
+    assert 'href="/docs/API.md"' in page.text
+    assert "Add two or more" in page.text
+    assert guide.status_code == 200
+    assert "POST /api/stitches" in guide.text
+    assert "GET /api/clips" in guide.text
+
+
 def test_oversize_upload_does_not_leave_partial_files(tmp_path, monkeypatch):
     monkeypatch.setattr(importlib.import_module("studio.app"), "MAX_STITCH_CLIP_BYTES", 8, raising=False)
     with TestClient(create_app(tmp_path)) as client:
@@ -128,6 +144,20 @@ def test_saved_clips_show_most_recent_first(tmp_path):
     with TestClient(create_app(tmp_path)) as client:
         response = client.get("/api/clips")
     assert [item["id"] for item in response.json()] == ["a" * 32, "f" * 32]
+
+
+def test_old_completed_cut_still_reports_its_file_path(tmp_path):
+    job_id = "e" * 32
+    folder = tmp_path / job_id
+    folder.mkdir()
+    (folder / "video.mp4").write_bytes(b"video")
+    (folder / "job.json").write_text(json.dumps({
+        "id": job_id, "status": "complete", "model": "stitched",
+        "audio": None, "video": f"/api/jobs/{job_id}/video",
+    }))
+    with TestClient(create_app(tmp_path)) as client:
+        response = client.get(f"/api/jobs/{job_id}")
+    assert response.json()["output_path"] == str((folder / "video.mp4").resolve())
 
 
 def test_stitch_does_not_wait_for_a_remote_render(tmp_path):

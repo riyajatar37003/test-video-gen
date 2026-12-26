@@ -6,8 +6,19 @@ const status = document.querySelector("#cut-status");
 const preview = document.querySelector("#cut-preview");
 const logs = document.querySelector("#cut-logs");
 const logOutput = document.querySelector("#cut-log-output");
+const sourceInspect = document.querySelector("#source-inspect");
+const sourcePreview = document.querySelector("#source-preview");
+const sourceDetails = document.querySelector("#source-details");
+const outputLocation = document.querySelector("#cut-output");
 const clips = [];
 let saved = [];
+
+function describeClip(clip) {
+  const kind = clip.model === "stitched" ? "Finished cut"
+    : clip.model === "ltx-2.3-a100" ? "A100 shot" : "Mac shot";
+  const duration = clip.duration == null ? "duration unknown" : `${clip.duration.toFixed(1)} s`;
+  return `${kind} · ${duration} · #${clip.id.slice(0, 8)}`;
+}
 
 function renderTimeline() {
   timeline.replaceChildren();
@@ -17,7 +28,7 @@ function renderTimeline() {
     const label = document.createElement("span");
     label.className = "cut-item-name";
     label.textContent = clip.type === "job"
-      ? `SHOT / ${clip.id.slice(0, 8)} · ${clip.model}`
+      ? describeClip(clip)
       : `FILE / ${clip.file.name}`;
     row.append(label);
     for (const [symbol, name, delta] of [["↑", "Move up", -1], ["↓", "Move down", 1]]) {
@@ -65,19 +76,33 @@ async function loadSaved() {
     saved.forEach((clip) => {
       const option = document.createElement("option");
       option.value = clip.id;
-      option.textContent = `${clip.id.slice(0, 8)} · ${clip.model}`;
+      option.textContent = describeClip(clip);
       select.append(option);
     });
     const fromStudio = new URLSearchParams(location.search).get("add");
     const clip = saved.find((item) => item.id === fromStudio);
     if (clip) {
       clips.push({type: "job", ...clip});
+      select.value = clip.id;
+      select.dispatchEvent(new Event("change"));
       renderTimeline();
     }
   } catch (error) {
     status.textContent = `ERROR / ${error.message}`;
   }
 }
+
+select.addEventListener("change", () => {
+  const clip = saved.find((item) => item.id === select.value);
+  sourceInspect.hidden = !clip;
+  if (!clip) {
+    sourcePreview.removeAttribute("src");
+    sourcePreview.load();
+    return;
+  }
+  sourcePreview.src = clip.video;
+  sourceDetails.textContent = `${describeClip(clip)} · Saved at ${clip.path || "this studio's .data directory"}`;
+});
 
 document.querySelector("#add-job").addEventListener("click", () => {
   const clip = saved.find((item) => item.id === select.value);
@@ -108,6 +133,8 @@ async function pollCut(id) {
       player.controls = true;
       player.playsInline = true;
       preview.replaceChildren(player);
+      document.querySelector("#cut-output-path").textContent = job.output_path || "this studio's .data directory";
+      outputLocation.hidden = false;
       const download = document.createElement("a");
       download.href = job.video;
       download.textContent = "Download your film ↗";
@@ -133,6 +160,7 @@ stitchButton.addEventListener("click", async () => {
   data.set("clips", JSON.stringify(order));
   uploads.forEach((clip) => data.append("files", clip.file));
   stitchButton.disabled = true;
+  outputLocation.hidden = true;
   status.classList.remove("error");
   status.textContent = "SUBMITTING / Uploading clips to the local studio";
   try {

@@ -1,13 +1,21 @@
 # Make longer videos in the Cut Room
 
-Open http://127.0.0.1:8001/stitch. Add two or more finished shots from this
-workspace, or choose MP4/MOV files from your Mac (including ten-second videos
-made elsewhere). The original Mac-only studio at `:8000` stores its jobs in a
-different directory: download those videos first, then add them as files.
-Move clips up or down until the order is right and click **Stitch my film**.
-The page shows the edit log and a downloadable MP4. Refreshing its `?stitch=`
-link reconnects to a completed cut. No GPU worker, model, or tunnel is needed
-to assemble clips; FFmpeg runs locally.
+1. Open http://127.0.0.1:8001/stitch. Under **Finished Frameforge shot**,
+   select a completed video to preview it and see its saved path, then click
+   **Add shot**. Repeat, or choose MP4/MOV files from your Mac under
+   **Add video clips** (including ten-second videos made elsewhere).
+2. Under **02 / The Sequence**, move clips up or down into the desired order.
+   Select at least two shots, then click **Stitch my film**.
+3. Watch the edit log and preview on the right. Click **Download your film**
+   when it is ready. The exact path is shown on screen; files are also saved
+   under `/Users/riyaj.atar/Projects/frameforge-a100/.data/<stitch-id>/video.mp4`.
+   Refreshing the `?stitch=` link reconnects to a completed cut.
+
+The original Mac-only studio at `:8000` stores its jobs in a different
+directory: download those videos first, then add them as files. No GPU worker,
+model, or tunnel is needed to assemble clips; FFmpeg runs locally. For routes
+and programmatic use, see the [API map](API.md) or the live
+[interactive API reference](http://127.0.0.1:8001/docs).
 
 ## Plan a sequence rather than one oversized generation
 
