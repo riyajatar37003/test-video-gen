@@ -8,7 +8,18 @@ const jobLink = document.querySelector("#job-link");
 const copyJob = document.querySelector("#copy-job");
 const engineLogs = document.querySelector("#engine-logs");
 const logOutput = document.querySelector("#log-output");
+const framesInput = document.querySelector("#frames");
 let previewUrl;
+
+function updateDuration() {
+  const frames = Number(framesInput.value);
+  document.querySelector("#length-hint").textContent =
+    Number.isInteger(frames) && frames >= 9
+      ? `${frames} frames ≈ ${((frames - 1) / 24).toFixed(1)} seconds at 24 FPS. Use 8n + 1 frames; longer shots need more memory and time.`
+      : "Use 9, 17, 25, 33… frames (8n + 1).";
+}
+framesInput.addEventListener("input", updateDuration);
+updateDuration();
 
 document.querySelector("#sample-shot").addEventListener("click", () => {
   form.reset();
@@ -18,6 +29,7 @@ document.querySelector("#sample-shot").addEventListener("click", () => {
   document.querySelector("#negative_prompt").value = "blurry, flicker, watermark, text";
   document.querySelector("#model").value = "ltx-2.3-q4";
   document.querySelector("#frames").value = "25";
+  updateDuration();
   document.querySelector("#width").value = "512";
   document.querySelector("#height").value = "320";
   document.querySelector("#seed").value = "5";

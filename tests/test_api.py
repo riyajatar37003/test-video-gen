@@ -98,7 +98,7 @@ def test_job_streams_video_engine_logs_to_status_and_disk(tmp_path, monkeypatch)
     assert "Rendering frame 1/25" in (tmp_path / "jobs" / job["id"] / "render.log").read_text()
 
 
-def test_local_guided_video_can_run_longer_than_one_hour(tmp_path, monkeypatch):
+def test_local_guided_video_has_no_hardcoded_timeout(tmp_path, monkeypatch):
     app_module = importlib.import_module("studio.app")
     runtime = tmp_path / "ltx-2-mlx"
     (runtime / ".venv").mkdir(parents=True)
@@ -117,7 +117,30 @@ def test_local_guided_video_can_run_longer_than_one_hour(tmp_path, monkeypatch):
     with TestClient(app) as client:
         response = client.post("/api/jobs", data={"prompt": "A fox in a meadow"})
     assert response.json()["status"] == "complete"
-    assert 2 * 3600 <= timeouts[0] <= 4 * 3600
+    assert timeouts == [None]
+
+
+def test_local_video_can_opt_in_to_a_timeout(tmp_path, monkeypatch):
+    app_module = importlib.import_module("studio.app")
+    runtime = tmp_path / "ltx-2-mlx"
+    (runtime / ".venv").mkdir(parents=True)
+    (tmp_path / "models" / "ltx-2.3-q4").mkdir(parents=True)
+    monkeypatch.setenv("VIDEO_RUNTIME", str(runtime))
+    monkeypatch.setenv("FRAMEFORGE_RENDER_TIMEOUT_SECONDS", "21600")
+    timeouts = []
+
+    def video_engine(command, timeout=3600, on_output=None):
+        timeouts.append(timeout)
+        Path(command[command.index("--output") + 1]).write_bytes(b"video")
+        return ""
+
+    monkeypatch.setattr(app_module, "run_command", video_engine)
+    app = create_app(tmp_path / "jobs")
+    app.state.executor.submit = lambda fn, *args: fn(*args)
+    with TestClient(app) as client:
+        response = client.post("/api/jobs", data={"prompt": "A fox in a meadow"})
+    assert response.json()["status"] == "complete"
+    assert timeouts == [21600]
 
 
 def test_job_status_shows_engine_output_before_video_is_finished(tmp_path, monkeypatch):

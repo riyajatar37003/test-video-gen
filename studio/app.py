@@ -75,6 +75,8 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     app.state.lock = Lock()
     app.state.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="render")
     app.state.stitch_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="stitch")
+    app.state.max_stitch_clip_bytes = int(os.environ.get("FRAMEFORGE_MAX_STITCH_CLIP_BYTES", MAX_STITCH_CLIP_BYTES))
+    app.state.max_stitch_upload_bytes = int(os.environ.get("FRAMEFORGE_MAX_STITCH_UPLOAD_BYTES", MAX_STITCH_UPLOAD_BYTES))
 
     def append_log(job_id: str, line: str) -> None:
         cleaned = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", line).strip()
@@ -129,10 +131,14 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         transcript: str, lip_sync: bool,
     ) -> None:
         folder = app.state.data_dir / job_id
-        def run_logged(command: list[str], timeout: int = 3600) -> str:
+        def run_logged(command: list[str], timeout: int | None = 3600) -> str:
             return run_command(command, timeout=timeout, on_output=lambda line: append_log(job_id, line))
 
         try:
+            configured_timeout = os.environ.get("FRAMEFORGE_RENDER_TIMEOUT_SECONDS")
+            render_timeout = int(configured_timeout) if configured_timeout else None
+            if render_timeout is not None and render_timeout <= 0:
+                raise ValueError("FRAMEFORGE_RENDER_TIMEOUT_SECONDS must be positive.")
             runtime = Path(os.environ.get("VIDEO_RUNTIME", str(ROOT / ".runtime" / "ltx-2-mlx")))
             if not (runtime / ".venv").is_dir():
                 raise RuntimeError("Video runtime not installed. Run ./scripts/install-video.sh first.")
@@ -162,7 +168,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                     run_logged(lipdub_download_command(request.model, runtime), timeout=7200)
             update(job_id, status="running", stage="Generating video")
             video = folder / "video.mp4"
-            run_logged(video_command(request, video, runtime), timeout=4 * 3600)
+            run_logged(video_command(request, video, runtime), timeout=render_timeout)
             if not video.is_file():
                 raise RuntimeError("Video engine returned without creating an MP4.")
             final = video
@@ -216,11 +222,9 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         try:
             update(job_id, status="running", stage="Checking clips")
             infos = [clip_info(path) for path in paths]
-            if sum(info["duration"] for info in infos) > 600:
-                raise ValueError("Combined video must be under 10 minutes.")
             command = stitch_command(paths, infos, folder / "video.tmp.mp4")
             update(job_id, stage="Stitching clips on this Mac")
-            run_command(command, timeout=3600, on_output=lambda line: append_log(job_id, line))
+            run_command(command, timeout=None, on_output=lambda line: append_log(job_id, line))
             os.replace(folder / "video.tmp.mp4", folder / "video.mp4")
             update(job_id, status="complete", stage="Ready",
                    video=f"/api/jobs/{job_id}/video", audio=None,
@@ -289,8 +293,8 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             order = json.loads(clips)
         except (ValueError, TypeError):
             raise HTTPException(422, "Clip order must be a JSON list.") from None
-        if not isinstance(order, list) or not 2 <= len(order) <= 20 or len(uploads) > 20:
-            raise HTTPException(422, "Choose 2-20 clips.")
+        if not isinstance(order, list) or len(order) < 2:
+            raise HTTPException(422, "Choose at least two clips.")
         resolved: list[Path | int] = []
         for item in order:
             if not isinstance(item, dict) or len(item) != 1:
@@ -323,8 +327,8 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                     while chunk := await upload.read(1024 * 1024):
                         size += len(chunk)
                         total_bytes += len(chunk)
-                        if size > MAX_STITCH_CLIP_BYTES or total_bytes > MAX_STITCH_UPLOAD_BYTES:
-                            raise HTTPException(413, "Clips exceed 500 MB each or 2 GB total.")
+                        if size > app.state.max_stitch_clip_bytes or total_bytes > app.state.max_stitch_upload_bytes:
+                            raise HTTPException(413, "Uploaded clips exceed this server's configured size limit.")
                         destination.write(chunk)
                 if not size:
                     raise HTTPException(422, "Uploaded clips must not be empty.")
