@@ -2,6 +2,34 @@
 
 An on-device video + narrated-voice studio for Apple Silicon Macs. Text-to-video and reference-image-to-video use the MLX LTX-2.3 engine. Narration uses MLX Audio CSM-1B's preset voice unless you provide a clip to clone a specific speaker; an experimental LipDub option can then animate a speaking character to either voice. The UI exposes a negative prompt, classifier-free guidance (CFG), seed, reference image, and narration. Files stay on your Mac; model weights are downloaded from Hugging Face on first use.
 
+## Stitch longer videos on this Mac
+
+1. If the app is not already running, run `bash scripts/run.sh` from this repo
+   and open http://127.0.0.1:8000/stitch. **Stitching existing clips does not
+   download a model or start a new video generation.**
+2. Under **Finished Frameforge shot**, choose a completed shot from this Mac
+   branch. The selector shows the type, duration, and first eight job-ID
+   characters. Selecting it previews the video and shows its full path.
+   Click **Add shot**, then repeat for another shot. You can instead use
+   **Add video clips** to select MP4/MOV files or mix files and saved shots.
+   If an older completed shot is missing from the selector, choose its
+   `.data/<job-id>/video.mp4` (or `final.mp4`) as a file instead.
+3. Under **02 / The Sequence**, move clips into order using the up/down
+   buttons, then click **Stitch my film**. Wait for the edit status and video
+   preview on the right; click **Download your film**.
+4. The exact path appears beside the finished video. This branch saves
+   finished cuts at
+   `/Users/riyaj.atar/Projects/frameforge-local/.data/<stitch-id>/video.mp4`.
+   Original rendered shots are `.data/<job-id>/video.mp4` or `final.mp4` if
+   narration was added. Uploaded cut sources stay in
+   `.data/<stitch-id>/sources/`.
+
+The A100 branch at `:8001` has a **different** `.data` folder: download an
+A100 video and add its MP4 as a file here. See the [longer-video guide](docs/STITCHING.md)
+for format limits and continuity advice. The [endpoint map](docs/API.md)
+explains every route, and the interactive API reference is at
+http://127.0.0.1:8000/docs (JSON: `/openapi.json`).
+
 ## Set up on a 24 GB Apple Silicon Mac
 
 This runs on an **M-series Mac, not an Intel Mac**. You need internet for the first download, `git`, `uv`, `ffmpeg`, and free **disk** space (separate from 24 GB unified memory). Budget at least **35 GB free for video**, **42 GB for video + cloned voice**, or **60 GB for video + voice + experimental lip sync**, including cache and output headroom. Check with `df -h .` before starting. Model licenses may restrict use; review the linked model cards.
