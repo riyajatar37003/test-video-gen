@@ -9,10 +9,26 @@ const copyJob = document.querySelector("#copy-job");
 const engineLogs = document.querySelector("#engine-logs");
 const logOutput = document.querySelector("#log-output");
 const modelSelect = document.querySelector("#model");
+const framesSelect = document.querySelector("#frames");
 let previewUrl;
 
 function showBackend(model) {
   const remote = model === "ltx-2.3-a100";
+  const selectedFrames = framesSelect.value;
+  framesSelect.querySelectorAll("[data-a100-length]").forEach((option) => option.remove());
+  if (remote) {
+    for (const [seconds, frames] of [[5, 121], [6, 145], [8, 193], [10, 241]]) {
+      const option = document.createElement("option");
+      option.value = frames;
+      option.textContent = `${seconds} sec · ${frames} frames / experimental`;
+      option.dataset.a100Length = "";
+      framesSelect.append(option);
+    }
+  }
+  framesSelect.value = !remote && Number(selectedFrames) > 97 ? "97" : selectedFrames;
+  document.querySelector("#length-hint").textContent = remote
+    ? "A100: up to 10 seconds at 24 FPS (experimental). Longer shots use more memory and time; a newly started worker is required above 4 seconds."
+    : "Mac q4/q8: up to 4 seconds per shot. Use the Cut Room to join finished clips.";
   document.querySelector("#backend-label").textContent =
     remote ? "24 FPS / A100" : "24 FPS / LOCAL";
   document.querySelector("#privacy-label").textContent =

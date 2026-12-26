@@ -2,7 +2,7 @@
 
 **A100 experiment branch:** See [docs/A100.md](docs/A100.md) for a separate, optional Element AI GPU setup. It offloads video only; the Apple Silicon q4/q8 workflow below stays unchanged, and voice/LipDub do not move to the GPU. Do not select the A100 model unless its job and local tunnel are running.
 
-**Longer videos:** Open the [Cut Room](http://127.0.0.1:8001/stitch) to arrange saved shots or upload MP4/MOV clips (including ten-second clips) into one local video, without starting a GPU job. The generator still makes individual shots of up to four seconds. See the [longer-video guide](docs/STITCHING.md) for continuity, audio, and file-size guidance.
+**Longer videos:** The Mac q4/q8 models remain limited to four seconds per shot. The A100 UI offers 5, 6, 8, and 10-second shots as an **untested experimental option**, in addition to 1-4 seconds. Those longer shots require a newly started A100 worker; the older running worker only accepts up to 97 frames. Open the [Cut Room](http://127.0.0.1:8001/stitch) to arrange finished shots or upload MP4/MOV clips into one longer film, without starting a GPU job. See the [longer-video guide](docs/STITCHING.md) for continuity, audio, and file-size guidance.
 
 ### Use the Cut Room
 

@@ -1,6 +1,7 @@
 import importlib
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from studio.app import create_app
@@ -9,6 +10,27 @@ from studio.pipeline import RenderRequest
 
 def test_a100_model_accepts_existing_short_shot_controls():
     RenderRequest("A fox walking", "flicker", 3.0, "ltx-2.3-a100", 25, 512, 320, 5).validate()
+
+
+def test_ten_second_a100_shot_does_not_raise_mac_frame_limit():
+    RenderRequest("A fox walking", "", 3.0, "ltx-2.3-a100", 241, 512, 320, 5).validate()
+    with pytest.raises(ValueError, match="97"):
+        RenderRequest("A fox walking", "", 3.0, "ltx-2.3-q4", 241, 512, 320, 5).validate()
+
+
+def test_a100_ten_second_request_can_be_queued_without_local_runtime(tmp_path, monkeypatch):
+    monkeypatch.setenv("FRAMEFORGE_A100_URL", "http://127.0.0.1:8800")
+    app = create_app(tmp_path)
+    calls = []
+    app.state.executor.submit = lambda fn, *args: calls.append(args)
+    with TestClient(app) as client:
+        response = client.post("/api/jobs", data={
+            "prompt": "A fox walking", "model": "ltx-2.3-a100",
+            "frames": 241, "width": 512, "height": 320,
+        })
+    assert response.status_code == 202
+    assert len(calls) == 1
+    assert calls[0][1].frames == 241
 
 
 def test_a100_requires_local_tunnel_before_queuing(tmp_path, monkeypatch):

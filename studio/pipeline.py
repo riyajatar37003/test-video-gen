@@ -17,6 +17,7 @@ ONE_STAGE_FILES = (
     "audio_vae.safetensors", "vocoder.safetensors",
 )
 A100_MODEL = "ltx-2.3-a100"
+A100_MAX_FRAMES = 241
 VIDEO_MODELS = {
     "ltx-2.3-q4": {
         "repo": "dgrauet/ltx-2.3-mlx-q4",
@@ -119,8 +120,9 @@ class RenderRequest:
             raise ValueError("Unsupported model.")
         if not 1 <= self.guidance <= 10:
             raise ValueError("Guidance must be between 1 and 10.")
-        if not 9 <= self.frames <= 97 or (self.frames - 1) % 8:
-            raise ValueError("Frames must be 8n + 1, between 9 and 97.")
+        max_frames = A100_MAX_FRAMES if self.model == A100_MODEL else 97
+        if not 9 <= self.frames <= max_frames or (self.frames - 1) % 8:
+            raise ValueError(f"Frames must be 8n + 1, between 9 and {max_frames}.")
         if not (256 <= self.width <= 1024 and 256 <= self.height <= 768):
             raise ValueError("Resolution is out of supported bounds.")
         if self.width % 32 or self.height % 32:

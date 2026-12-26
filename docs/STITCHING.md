@@ -20,8 +20,10 @@ and programmatic use, see the [API map](API.md) or the live
 ## Plan a sequence rather than one oversized generation
 
 1. Break a longer story into short shots, with one clear action per shot. A
-   12-second film can be three four-second shots; the current generator still
-   caps each shot at four seconds. Imported clips can be longer.
+   12-second film can be three four-second shots. The Mac q4/q8 generator
+   still caps each shot at four seconds; A100 offers up to ten seconds
+   (experimental, not yet rendered at that length). Imported clips can be
+   longer.
 2. Keep aspect ratio, frame size, subject appearance, lighting, motion direction,
    and camera language consistent across adjacent shots. Use the same seed and
    a reference frame when it helps, but neither guarantees continuity.

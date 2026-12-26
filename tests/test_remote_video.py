@@ -50,6 +50,42 @@ def test_client_reports_remote_failure(tmp_path):
                      Path(tmp_path / "video.mp4"), client=client, poll_interval=0)
 
 
+def test_long_request_rejects_old_worker_before_submitting(tmp_path):
+    requests = []
+
+    def fake_server(request):
+        requests.append((request.method, request.url.path))
+        return httpx.Response(200, json={"status": "listening", "backend": "ltx-2.3-cuda"})
+
+    with httpx.Client(transport=httpx.MockTransport(fake_server)) as client:
+        with pytest.raises(RuntimeError, match="start a new A100 worker"):
+            generate("http://127.0.0.1:8800", "A fox", "", 3, 241, 512, 320, 5,
+                     tmp_path / "video.mp4", client=client, poll_interval=0)
+    assert requests == [("GET", "/health")]
+    assert not (tmp_path / "video.mp4").exists()
+
+
+def test_long_request_is_submitted_when_worker_supports_it(tmp_path):
+    requests = []
+
+    def fake_server(request):
+        requests.append(request)
+        if request.url.path == "/health":
+            return httpx.Response(200, json={"status": "listening", "max_frames": 241})
+        if request.method == "POST":
+            return httpx.Response(202, json={"id": "long-job"})
+        if request.url.path.endswith("/video"):
+            return httpx.Response(200, content=b"ten second clip")
+        return httpx.Response(200, json={"status": "complete", "logs": []})
+
+    with httpx.Client(transport=httpx.MockTransport(fake_server)) as client:
+        generate("http://127.0.0.1:8800", "A fox", "", 3, 241, 512, 320, 5,
+                 tmp_path / "video.mp4", client=client, poll_interval=0)
+    assert requests[0].url.path == "/health"
+    assert b"frames=241" in requests[1].read()
+    assert (tmp_path / "video.mp4").read_bytes() == b"ten second clip"
+
+
 def test_client_uploads_reference_image_to_worker(tmp_path):
     reference = tmp_path / "reference.png"
     Image.new("RGB", (32, 32), "red").save(reference)

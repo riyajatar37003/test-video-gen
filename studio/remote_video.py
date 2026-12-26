@@ -28,6 +28,15 @@ def generate(
                 job_id = resume_job_id
                 print(f"Reattaching to A100 job {job_id}", flush=True)
             else:
+                if frames > 97:
+                    health = client.get(f"{base}/health")
+                    health.raise_for_status()
+                    supported = health.json().get("max_frames", 97)
+                    if not isinstance(supported, int) or frames > supported:
+                        raise RuntimeError(
+                            f"A100 worker supports only {supported} frames; start a new A100 worker "
+                            "with bash scripts/start-a100.sh and reconnect its tunnel."
+                        )
                 form = {
                     "prompt": prompt, "negative_prompt": negative_prompt,
                     "guidance": str(guidance), "frames": str(frames),
