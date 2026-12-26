@@ -157,7 +157,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                     run_logged(lipdub_download_command(request.model, runtime), timeout=7200)
             update(job_id, status="running", stage="Generating video")
             video = folder / "video.mp4"
-            run_logged(video_command(request, video, runtime))
+            run_logged(video_command(request, video, runtime), timeout=4 * 3600)
             if not video.is_file():
                 raise RuntimeError("Video engine returned without creating an MP4.")
             final = video
