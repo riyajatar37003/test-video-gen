@@ -2,6 +2,8 @@
 
 **A100 experiment branch:** See [docs/A100.md](docs/A100.md) for a separate, optional Element AI GPU setup. It offloads video only; the Apple Silicon q4/q8 workflow below stays unchanged, and voice/LipDub do not move to the GPU. Do not select the A100 model unless its job and local tunnel are running.
 
+**Longer videos:** Open the [Cut Room](http://127.0.0.1:8001/stitch) to arrange saved shots or upload MP4/MOV clips (including ten-second clips) into one local video, without starting a GPU job. The generator still makes individual shots of up to four seconds. See the [longer-video guide](docs/STITCHING.md) for continuity, audio, and file-size guidance.
+
 An on-device video + narrated-voice studio for Apple Silicon Macs. Text-to-video and reference-image-to-video normally use the MLX LTX-2.3 engine. Narration uses MLX Audio CSM-1B's preset voice unless you provide a clip to clone a specific speaker; an experimental LipDub option can then animate a speaking character to either voice on local models. The UI exposes a negative prompt, classifier-free guidance (CFG), seed, reference image, and narration. The default q4/q8 workflow stays on your Mac; selecting A100 sends the prompt and optional reference image to Element AI, then copies the MP4 back.
 
 ## Set up on a 24 GB Apple Silicon Mac

@@ -10,6 +10,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import sys
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -23,10 +24,13 @@ from studio.pipeline import (
     a100_video_command, lipdub_command, lipdub_download_command, lipdub_lora_download_command,
     model_download_command, mux_command, run_command, video_command, voice_command,
 )
+from studio.stitch import clip_info, stitch_command
 
 ROOT = Path(__file__).resolve().parent.parent
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
 AUDIO_SUFFIXES = {".wav", ".mp3", ".m4a", ".flac"}
+MAX_STITCH_CLIP_BYTES = 500 * 1024 * 1024
+MAX_STITCH_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024
 
 
 def cached_model_bytes(repo: str) -> int:
@@ -70,6 +74,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     app.state.jobs = {}
     app.state.lock = Lock()
     app.state.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="render")
+    app.state.stitch_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="stitch")
 
     def append_log(job_id: str, line: str) -> None:
         cleaned = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", line).strip()
@@ -213,17 +218,41 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         except Exception as exc:
             update(job_id, status="failed", stage="Failed", error=str(exc)[-3000:])
 
+    def process_stitch(job_id: str, paths: list[Path]) -> None:
+        folder = app.state.data_dir / job_id
+        try:
+            update(job_id, status="running", stage="Checking clips")
+            infos = [clip_info(path) for path in paths]
+            if sum(info["duration"] for info in infos) > 600:
+                raise ValueError("Combined video must be under 10 minutes.")
+            command = stitch_command(paths, infos, folder / "video.tmp.mp4")
+            update(job_id, stage="Stitching clips on this Mac")
+            run_command(command, timeout=3600, on_output=lambda line: append_log(job_id, line))
+            os.replace(folder / "video.tmp.mp4", folder / "video.mp4")
+            update(job_id, status="complete", stage="Ready",
+                   video=f"/api/jobs/{job_id}/video", audio=None)
+        except Exception as exc:
+            update(job_id, status="failed", stage="Failed", error=str(exc)[-1000:])
+
     @app.get("/")
     def index():
         return FileResponse(ROOT / "static" / "index.html")
+
+    @app.get("/stitch")
+    def stitch_page():
+        return FileResponse(ROOT / "static" / "stitch.html")
 
     @app.get("/docs/A100.md", include_in_schema=False)
     def a100_guide():
         return FileResponse(ROOT / "docs" / "A100.md", media_type="text/markdown")
 
+    @app.get("/docs/STITCHING.md", include_in_schema=False)
+    def stitching_guide():
+        return FileResponse(ROOT / "docs" / "STITCHING.md", media_type="text/markdown")
+
     @app.get("/static/{filename}")
     def static(filename: str):
-        if filename not in {"app.js", "style.css"}:
+        if filename not in {"app.js", "stitch.js", "style.css"}:
             raise HTTPException(404)
         return FileResponse(ROOT / "static" / filename, headers={"Cache-Control": "no-store"})
 
@@ -234,6 +263,86 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             "voice": {"csm-1b": {"repo": VOICE_MODEL, "reference": "optional; 5-15 seconds of clean speech for cloning"}},
             "lip_sync": {"dub-it": {"repo": LIPDUB_LORA_REPO, "gated": True, "experimental": True}},
         }
+
+    @app.get("/api/clips")
+    def clips():
+        available = []
+        for metadata in sorted(
+            app.state.data_dir.glob("*/job.json"), key=lambda path: path.stat().st_mtime, reverse=True,
+        ):
+            job_id = metadata.parent.name
+            try:
+                job = find_job(job_id)
+            except HTTPException:
+                continue
+            video = metadata.parent / ("final.mp4" if job.get("audio") else "video.mp4")
+            if video.is_file():
+                available.append({
+                    "id": job_id, "model": job.get("model", "video"),
+                    "video": f"/api/jobs/{job_id}/video",
+                })
+        return available[:100]
+
+    @app.post("/api/stitches", status_code=202)
+    async def submit_stitch(clips: str = Form(...), files: list[UploadFile] | None = File(None)):
+        uploads = files or []
+        try:
+            order = json.loads(clips)
+        except (ValueError, TypeError):
+            raise HTTPException(422, "Clip order must be a JSON list.") from None
+        if not isinstance(order, list) or not 2 <= len(order) <= 20 or len(uploads) > 20:
+            raise HTTPException(422, "Choose 2-20 clips.")
+        resolved: list[Path | int] = []
+        for item in order:
+            if not isinstance(item, dict) or len(item) != 1:
+                raise HTTPException(422, "Each clip must refer to a saved job or upload.")
+            if "job" in item and isinstance(item["job"], str):
+                try:
+                    job = find_job(item["job"])
+                except HTTPException:
+                    raise HTTPException(422, "Choose a completed Frameforge job.") from None
+                path = app.state.data_dir / job["id"] / ("final.mp4" if job.get("audio") else "video.mp4")
+                if not path.is_file():
+                    raise HTTPException(422, "A saved job's video is missing.")
+                resolved.append(path)
+            elif "upload" in item and type(item["upload"]) is int and 0 <= item["upload"] < len(uploads):
+                resolved.append(item["upload"])
+            else:
+                raise HTTPException(422, "Each clip must refer to a saved job or upload.")
+        if any(Path(upload.filename or "").suffix.lower() not in {".mp4", ".mov"} for upload in uploads):
+            raise HTTPException(422, "Upload MP4 or MOV clips only.")
+        job_id = uuid4().hex
+        folder = app.state.data_dir / job_id
+        (folder / "sources").mkdir(parents=True)
+        uploaded_paths = []
+        total_bytes = 0
+        try:
+            for index, upload in enumerate(uploads):
+                path = folder / "sources" / f"{index}{Path(upload.filename or '').suffix.lower()}"
+                size = 0
+                with path.open("wb") as destination:
+                    while chunk := await upload.read(1024 * 1024):
+                        size += len(chunk)
+                        total_bytes += len(chunk)
+                        if size > MAX_STITCH_CLIP_BYTES or total_bytes > MAX_STITCH_UPLOAD_BYTES:
+                            raise HTTPException(413, "Clips exceed 500 MB each or 2 GB total.")
+                        destination.write(chunk)
+                if not size:
+                    raise HTTPException(422, "Uploaded clips must not be empty.")
+                uploaded_paths.append(path)
+        except Exception:
+            shutil.rmtree(folder)
+            raise
+        paths = [uploaded_paths[source] if isinstance(source, int) else source for source in resolved]
+        with app.state.lock:
+            app.state.jobs[job_id] = {
+                "id": job_id, "status": "queued", "stage": "Waiting to stitch",
+                "model": "stitched", "lip_sync": False, "voice_mode": "none",
+                "error": None, "logs": [], "audio": None,
+            }
+        append_log(job_id, "Queued / Waiting to stitch")
+        app.state.stitch_executor.submit(process_stitch, job_id, paths)
+        return app.state.jobs[job_id]
 
     @app.post("/api/jobs", status_code=202)
     async def submit(

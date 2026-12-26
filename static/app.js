@@ -139,6 +139,11 @@ async function poll(id) {
       download.textContent = job.lip_sync ? "Download lip-synced video ↗" : "Download video ↗";
       download.className = "download-link";
       results.replaceChildren(download);
+      const stitch = document.createElement("a");
+      stitch.href = `/stitch?add=${id}`;
+      stitch.textContent = "Add to cut room ↗";
+      stitch.className = "download-link";
+      results.append(stitch);
       if (job.audio) {
         const audio = document.createElement("a");
         audio.href = job.audio;

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#efeae0">
+  <title>Cut Room — Frameforge</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a href="/" class="brand" aria-label="Frameforge home"><span class="brand-mark">F<span>◦</span></span> FRAMEFORGE <small>CUT ROOM</small></a>
+    <span class="local-pill"><span class="pulse"></span> STITCH ON YOUR MAC · NO GPU NEEDED</span>
+    <a href="/" class="top-link">Back to studio ↗</a>
+  </header>
+  <main>
+    <section class="intro cut-intro">
+      <div class="eyebrow"><span class="rule"></span> THE EDIT <span class="rule"></span> VOL. 02</div>
+      <h1>Make the<br><em>long cut.</em></h1>
+      <p>Build a longer film from finished scenes. Bring your own MP4 or MOV, or use shots saved in this studio. Put them in order; we take care of frame rate, sizing, and audio.</p>
+      <div class="intro-stamp">SHORT TAKES<br>LONG STORY<br><span>↘</span></div>
+    </section>
+    <div class="workspace cut-workspace">
+      <section class="controls" aria-label="Edit clips">
+        <div class="section-title"><span class="step">01 / SOURCE MATERIAL</span><span>Collect the shots you want to keep</span></div>
+        <label for="source-job">Finished Frameforge shot</label>
+        <div class="cut-add-row"><select id="source-job" aria-label="Finished Frameforge shot"><option value="">Loading finished shots…</option></select><button type="button" id="add-job" class="cut-action">Add shot ↗</button></div>
+        <p class="field-hint">Saved shots from this A100 workspace appear here. For clips made in the Mac-only studio, download the MP4 and add it as a file.</p>
+        <label for="source-files">Video files <span class="optional">MP4 OR MOV</span></label>
+        <label for="source-files" class="file-picker cut-picker"><span class="file-icon">↗</span><span>Add video clips <small>Choose several; up to 500 MB each. Files stay on this Mac.</small></span></label>
+        <input id="source-files" type="file" accept=".mp4,.mov,video/mp4,video/quicktime" multiple>
+
+        <div class="section-title second"><span class="step">02 / THE SEQUENCE</span><span>Cut in this order</span></div>
+        <ol id="cut-list" class="cut-list" aria-live="polite"><li class="cut-empty">Your timeline is empty. Add at least two shots.</li></ol>
+        <p class="field-hint">Move shots up or down to change the cut. The first shot sets the output size (up to 1080p); later shots are fitted with letterboxing, not cropped.</p>
+        <button type="button" class="generate" id="stitch-button" disabled><span>Stitch my film</span><span class="button-arrow">↗</span></button>
+        <p class="footnote">Hard cuts, 24 FPS, H.264 video and AAC audio. Silent clips get silence; voiced clips keep their audio. No A100 job is started.</p>
+      </section>
+      <aside class="stage-panel">
+        <div class="stage-heading"><span>THE FINAL CUT</span><span>LOCAL / FFMPEG</span></div>
+        <div class="viewfinder">
+          <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
+          <div class="viewfinder-center" id="cut-preview"><div class="aperture">✳</div><span class="standby">YOUR SHOTS,<br>ONE STORY.</span><small>Line up clips to build the final cut</small></div>
+        </div>
+        <div class="result-area" id="cut-status" role="status" aria-live="polite"></div>
+        <div class="job-link" id="cut-job" hidden><span>STITCH ID <code id="cut-id"></code></span><div class="job-actions"><a id="cut-url" href="">Open this cut ↗</a></div><small>Refresh safely to check the result; full output is saved in its render.log.</small></div>
+        <div class="engine-logs" id="cut-logs" hidden><div class="log-heading"><span>EDIT / LIVE LOG</span><span>UPDATES EVERY 2 SEC</span></div><pre id="cut-log-output"></pre></div>
+        <div class="note-card"><span class="note-icon">✳</span><div><strong>Cut for continuity.</strong><p>Keep subject, direction, lighting and camera movement consistent across adjacent shots. An edit joins files; it cannot invent the missing action between them.</p><a href="/docs/STITCHING.md">Read the longer-film guide ↗</a></div></div>
+      </aside>
+    </div>
+  </main>
+  <footer><span>FRAMEFORGE / THE CUT ROOM</span><span>YOUR STORY, AT YOUR PACE ↗</span></footer>
+  <script src="/static/stitch.js" defer></script>
+</body>
+</html>
