@@ -86,6 +86,9 @@ def test_worker_reports_cached_cuda_weight_bytes(tmp_path, monkeypatch):
     blobs = cache / "hub" / "models--diffusers--LTX-2.3-Diffusers" / "blobs"
     blobs.mkdir(parents=True)
     (blobs / "partial.incomplete").write_bytes(b"12345")
+    shared_weight = cache / "shared-weight"
+    shared_weight.write_bytes(b"weight-data")
+    (blobs / "weight-link").symlink_to(shared_weight)
     monkeypatch.setenv("HF_HOME", str(cache))
     app = create_app(tmp_path / "jobs")
     job_id = "a" * 32
@@ -94,5 +97,5 @@ def test_worker_reports_cached_cuda_weight_bytes(tmp_path, monkeypatch):
     }
     with TestClient(app) as client:
         download = client.get(f"/jobs/{job_id}").json()["download"]
-    assert download["cached_bytes"] == 5
+    assert download["cached_bytes"] == 16
     assert download["estimated_bytes"] > 100_000_000_000

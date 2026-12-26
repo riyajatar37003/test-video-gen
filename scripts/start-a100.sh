@@ -22,4 +22,4 @@ export EAI_MAX_HOURS="${EAI_MAX_HOURS:-4}"
 export EAI_TUNNEL=1
 export EAI_IMAGE="${EAI_IMAGE:-vllm/vllm-openai:latest}"
 "$TOOL" submit frameforge_a100_cuda "$BUNDLE" -- \
-  bash -c 'set -e; python3 --version; python3 -m pip install -r a100_worker/requirements.txt; exec python3 -m uvicorn a100_worker.app:app --host 0.0.0.0 --port 8000'
+  bash -c 'set -e; export HF_HOME="${HF_HOME:-$(dirname "$(dirname "$(dirname "$OUT")")")/.hf_cache}"; python3 --version; python3 -m pip install -r a100_worker/requirements.txt; exec python3 -m uvicorn a100_worker.app:app --host 0.0.0.0 --port 8000'

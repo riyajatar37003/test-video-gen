@@ -28,7 +28,7 @@ def cached_model_bytes() -> int:
     total = 0
     for blob in blobs.iterdir():
         try:
-            if blob.is_file() and not blob.is_symlink():
+            if blob.is_file():
                 total += blob.stat().st_size
         except FileNotFoundError:
             continue

@@ -84,6 +84,20 @@ def test_launcher_uses_python3_available_in_vllm_image(tmp_path):
     assert "exec python3 -m uvicorn" in result.stdout
 
 
+def test_launcher_sets_persistent_hf_cache_before_importing_worker(tmp_path):
+    tool = tmp_path / "fake-toolkit"
+    tool.write_text('#!/bin/sh\nprintf "%s\\n" "$7"\n')
+    tool.chmod(0o755)
+    result = subprocess.run(
+        ["bash", str(ROOT / "scripts" / "start-a100.sh")],
+        cwd=ROOT, text=True, capture_output=True, check=True,
+        env={**os.environ, "EAI_GPU_SCRIPT": str(tool), "EAI_DRY_RUN": "1"},
+    )
+    assert 'export HF_HOME=' in result.stdout
+    assert '.hf_cache' in result.stdout
+    assert result.stdout.index("export HF_HOME=") < result.stdout.index("python3 -m uvicorn")
+
+
 def test_worker_requirements_install_pinned_diffusers_without_git_binary():
     requirements = (ROOT / "a100_worker" / "requirements.txt").read_text()
     assert "git+https://" not in requirements
