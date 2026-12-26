@@ -63,22 +63,25 @@ def test_worker_rejects_invalid_frame_count_without_starting_gpu(tmp_path):
     assert not list(tmp_path.iterdir())
 
 
-def test_worker_advertises_and_accepts_ten_seconds(tmp_path):
+def test_worker_accepts_custom_length_and_resolution_without_preset_cap(tmp_path):
     captured = []
 
     def fake_render(settings, image, output, report):
-        captured.append(settings["frames"])
+        captured.append(settings)
         output.write_bytes(b"video output")
 
     app = create_app(tmp_path, renderer=fake_render)
     app.state.executor.submit = lambda fn, *args: fn(*args)
     with TestClient(app) as client:
-        assert client.get("/health").json()["max_frames"] == 241
-        response = client.post("/jobs", data={"prompt": "A fox", "frames": 241})
-        too_long = client.post("/jobs", data={"prompt": "A fox", "frames": 249})
+        assert client.get("/health").json()["max_frames"] is None
+        assert client.get("/health").json()["custom_resolution"] is True
+        response = client.post("/jobs", data={
+            "prompt": "A fox", "frames": 481, "width": 1280, "height": 768,
+        })
     assert response.status_code == 202
-    assert captured == [241]
-    assert too_long.status_code == 422
+    assert len(captured) == 1
+    assert captured[0]["frames"] == 481
+    assert (captured[0]["width"], captured[0]["height"]) == (1280, 768)
 
 
 def test_worker_reports_cached_cuda_weight_bytes(tmp_path, monkeypatch):

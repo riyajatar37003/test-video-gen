@@ -95,6 +95,15 @@ def test_run_command_times_out_even_when_engine_is_silent():
         )
 
 
+def test_run_command_can_stream_video_without_a_deadline():
+    lines = []
+    run_command(
+        [sys.executable, "-u", "-c", "print('render complete')"],
+        timeout=None, on_output=lines.append,
+    )
+    assert lines == ["render complete"]
+
+
 def test_lipdub_download_adds_only_required_weights_to_existing_snapshot(tmp_path):
     runtime = tmp_path / "ltx-2-mlx"
     snapshot = tmp_path / "snapshots" / ("f" * 40)
@@ -138,3 +147,16 @@ def test_render_request_rejects_invalid_dimensions_and_frames():
         RenderRequest("test", "", 3, "ltx-2.3-q4", 49, 700, 480, 42).validate()
     with pytest.raises(ValueError, match="8n"):
         RenderRequest("test", "", 3, "ltx-2.3-q4", 48, 704, 480, 42).validate()
+
+
+@pytest.mark.parametrize("model", ["ltx-2.3-q4", "ltx-2.3-q8"])
+def test_large_local_shot_is_forwarded_to_engine_without_machine_specific_cap(tmp_path, model):
+    request = RenderRequest("test", "", 3, model, 481, 1280, 768, 42)
+    command = video_command(request, tmp_path / "out.mp4", tmp_path / "runtime")
+    assert command[command.index("--frames") + 1] == "481"
+    assert command[command.index("--width") + 1] == "1280"
+    assert command[command.index("--height") + 1] == "768"
+
+
+def test_render_request_accepts_small_aligned_resolution():
+    RenderRequest("test", "", 3, "ltx-2.3-q4", 9, 128, 128, 42).validate()

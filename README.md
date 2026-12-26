@@ -2,7 +2,7 @@
 
 **A100 experiment branch:** See [docs/A100.md](docs/A100.md) for a separate, optional Element AI GPU setup. It offloads video only; the Apple Silicon q4/q8 workflow below stays unchanged, and voice/LipDub do not move to the GPU. Do not select the A100 model unless its job and local tunnel are running.
 
-**Longer videos:** The Mac q4/q8 models remain limited to four seconds per shot. The A100 UI offers 5, 6, 8, and 10-second shots as an **untested experimental option**, in addition to 1-4 seconds. Those longer shots require a newly started A100 worker; the older running worker only accepts up to 97 frames. Open the [Cut Room](http://127.0.0.1:8001/stitch) to arrange finished shots or upload MP4/MOV clips into one longer film, without starting a GPU job. See the [longer-video guide](docs/STITCHING.md) for continuity, audio, and file-size guidance.
+**Longer videos:** Both Mac q4/q8 and A100 modes now accept custom 8n + 1 frame counts and dimensions without a machine-specific preset cap. This does **not** guarantee that a particular Mac or GPU can render them; memory and job lifetime still apply. The already-running A100 worker retains its older limit until a new worker is started. Open the [Cut Room](http://127.0.0.1:8001/stitch) to arrange finished shots or upload MP4/MOV clips into one longer film, without starting a GPU job. See the [longer-video guide](docs/STITCHING.md) for continuity, audio, and file-size guidance.
 
 ### Use the Cut Room
 
@@ -121,11 +121,13 @@ These are the components **used by this app**, not every model the underlying ru
 1. Describe **one shot**: subject, action, camera movement, setting, lighting. Select an optional still image to anchor the opening frame.
    For a first text-to-video test, click **Try a sample shot** in the UI; it fills a fox prompt and smaller 512x320 / 25-frame settings. Then click **Generate my scene**. The button never starts a render on its own.
 2. Put unwanted artifacts in *Things to avoid*; start at guidance 3 and only raise it if the prompt is being ignored. Change the seed to explore alternatives.
-3. Start with 25–49 frames; only increase length after checking composition. Video dimensions must be multiples of 32 and at most 704×480 pixels in this 24 GB preset.
+3. Start with 25–49 frames; enter any shot length on the 8n + 1 frame grid (25 frames = 1 second, 241 = 10 seconds at 24 FPS). Width and height must be multiples of 32 and at least 64 pixels. The 704×480 default is a starting point, not a hardware limit; longer or larger renders need more memory and can fail on your Mac or GPU.
 4. For narration, enter a short script. Leave the voice upload empty for CSM's default voice. To clone a speaker instead, add a clean sample, its exact transcript, and permission. Enable **Lip-sync** only for a shot with a visible speaking face; otherwise leave it off for the faster voiceover.
 5. After submitting, look under the viewfinder for **RUNNING / current stage**, the **Job ID**, and the **ENGINE / LIVE LOG**. Click **Copy link** to save the `?job=<id>` URL; it reconnects after a browser refresh and updates every two seconds. Engine output is shown live for jobs started after this logging update; the full log stays in `.data/<job-id>/render.log`. Older jobs started before the update cannot retroactively show logs. Model cache bars show weight downloads, **not video-generation progress**; inference has no percent or ETA. Download the MP4 and optional WAV when complete. Jobs and uploads live in `.data/` and are not automatically deleted. Do not restart the service mid-render: that interrupts active work. Completed jobs save their status to `.data/<job-id>/job.json` and remain available after a restart.
 
 See [Video director guide](docs/VIDEO-GUIDE.md) or invoke the included [video-director skill](.claude/skills/video-director/SKILL.md) in a compatible assistant. The UI is intentionally limited to one render at a time to avoid unified-memory contention.
+
+Video renders have no app-imposed deadline; set `FRAMEFORGE_RENDER_TIMEOUT_SECONDS` to a positive value before starting the Mac UI if you want one. Toolkit A100 jobs have their own lifetime, controlled by `EAI_MAX_HOURS` when starting a worker.
 
 ### Download interruptions
 

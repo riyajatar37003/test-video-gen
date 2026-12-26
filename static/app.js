@@ -9,26 +9,22 @@ const copyJob = document.querySelector("#copy-job");
 const engineLogs = document.querySelector("#engine-logs");
 const logOutput = document.querySelector("#log-output");
 const modelSelect = document.querySelector("#model");
-const framesSelect = document.querySelector("#frames");
+const framesInput = document.querySelector("#frames");
 let previewUrl;
+
+function updateDuration() {
+  const frames = Number(framesInput.value);
+  const remote = modelSelect.value === "ltx-2.3-a100";
+  document.querySelector("#length-hint").textContent =
+    Number.isInteger(frames) && frames >= 9
+      ? `${frames} frames ≈ ${((frames - 1) / 24).toFixed(1)} seconds at 24 FPS. Use 8n + 1 frames; longer ${remote ? "A100" : "Mac"} shots need more memory and time.`
+      : "Use 9, 17, 25, 33… frames (8n + 1).";
+}
+framesInput.addEventListener("input", updateDuration);
 
 function showBackend(model) {
   const remote = model === "ltx-2.3-a100";
-  const selectedFrames = framesSelect.value;
-  framesSelect.querySelectorAll("[data-a100-length]").forEach((option) => option.remove());
-  if (remote) {
-    for (const [seconds, frames] of [[5, 121], [6, 145], [8, 193], [10, 241]]) {
-      const option = document.createElement("option");
-      option.value = frames;
-      option.textContent = `${seconds} sec · ${frames} frames / experimental`;
-      option.dataset.a100Length = "";
-      framesSelect.append(option);
-    }
-  }
-  framesSelect.value = !remote && Number(selectedFrames) > 97 ? "97" : selectedFrames;
-  document.querySelector("#length-hint").textContent = remote
-    ? "A100: up to 10 seconds at 24 FPS (experimental). Longer shots use more memory and time; a newly started worker is required above 4 seconds."
-    : "Mac q4/q8: up to 4 seconds per shot. Use the Cut Room to join finished clips.";
+  updateDuration();
   document.querySelector("#backend-label").textContent =
     remote ? "24 FPS / A100" : "24 FPS / LOCAL";
   document.querySelector("#privacy-label").textContent =
@@ -58,6 +54,7 @@ document.querySelector("#sample-shot").addEventListener("click", () => {
   document.querySelector("#negative_prompt").value = "blurry, flicker, watermark, text";
   showBackend(selectedModel);
   document.querySelector("#frames").value = "25";
+  updateDuration();
   document.querySelector("#width").value = "512";
   document.querySelector("#height").value = "320";
   document.querySelector("#seed").value = "5";

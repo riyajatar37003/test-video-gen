@@ -57,7 +57,10 @@ The A100 UI's video client connects to `FRAMEFORGE_A100_URL`, usually
 `http://127.0.0.1:8800` through the toolkit tunnel. The worker has its own
 `GET /health`, `POST /jobs`, `GET /jobs/{job_id}`, and
 `GET /jobs/{job_id}/video`. These are **not** the browser's `:8001` API.
-New workers advertise `"max_frames": 241` in `/health`; older workers do not
-and still reject lengths above 97 frames. The local client checks this before
-submitting a shot longer than four seconds.
+Workers started from this version advertise `"max_frames": null` and
+`"custom_resolution": true` in `/health` (no app-imposed shot-length or
+resolution ceiling). Older workers may report 241, or omit the frame field and
+reject lengths above 97 frames; they also enforce the old 704×480 pixel-area
+preset. The local client checks capabilities before submitting a request the
+worker would reject.
 Stitching never calls the worker and does not require a tunnel or GPU job.

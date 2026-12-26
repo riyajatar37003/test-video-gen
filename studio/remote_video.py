@@ -28,13 +28,23 @@ def generate(
                 job_id = resume_job_id
                 print(f"Reattaching to A100 job {job_id}", flush=True)
             else:
-                if frames > 97:
+                old_resolution = (
+                    min(width, height) < 256 or width > 1024 or height > 768
+                    or width * height > 704 * 480
+                )
+                if frames > 97 or old_resolution:
                     health = client.get(f"{base}/health")
                     health.raise_for_status()
-                    supported = health.json().get("max_frames", 97)
-                    if not isinstance(supported, int) or frames > supported:
+                    capabilities = health.json()
+                    supported = capabilities.get("max_frames", 97)
+                    if supported is not None and (not isinstance(supported, int) or frames > supported):
                         raise RuntimeError(
                             f"A100 worker supports only {supported} frames; start a new A100 worker "
+                            "with bash scripts/start-a100.sh and reconnect its tunnel."
+                        )
+                    if old_resolution and not capabilities.get("custom_resolution"):
+                        raise RuntimeError(
+                            "A100 worker still enforces the old resolution preset; start a new A100 worker "
                             "with bash scripts/start-a100.sh and reconnect its tunnel."
                         )
                 form = {

@@ -12,10 +12,13 @@ def test_a100_model_accepts_existing_short_shot_controls():
     RenderRequest("A fox walking", "flicker", 3.0, "ltx-2.3-a100", 25, 512, 320, 5).validate()
 
 
-def test_ten_second_a100_shot_does_not_raise_mac_frame_limit():
+def test_ten_second_shot_is_not_limited_by_machine_preset():
     RenderRequest("A fox walking", "", 3.0, "ltx-2.3-a100", 241, 512, 320, 5).validate()
-    with pytest.raises(ValueError, match="97"):
-        RenderRequest("A fox walking", "", 3.0, "ltx-2.3-q4", 241, 512, 320, 5).validate()
+    RenderRequest("A fox walking", "", 3.0, "ltx-2.3-q4", 241, 512, 320, 5).validate()
+
+
+def test_a100_render_request_accepts_custom_length_and_resolution():
+    RenderRequest("A fox walking", "", 3.0, "ltx-2.3-a100", 481, 1280, 768, 5).validate()
 
 
 def test_a100_ten_second_request_can_be_queued_without_local_runtime(tmp_path, monkeypatch):
@@ -50,6 +53,7 @@ def test_a100_video_runs_without_local_mlx_weights(tmp_path, monkeypatch):
 
     def remote_command(command, timeout=3600, on_output=None):
         commands.append(command)
+        assert timeout is None
         assert ["-m", "studio.remote_video"] == command[1:3]
         assert "--negative-prompt" in command
         assert "--guidance" in command

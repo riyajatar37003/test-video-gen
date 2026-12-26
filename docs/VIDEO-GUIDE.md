@@ -10,7 +10,7 @@ Avoid a full screenplay in one prompt. Multiple scene changes, competing camera 
 
 ## Iterate in small steps
 
-Start with 25 frames and the default 704×480 preset; test composition before rendering 97 frames. Hold the seed fixed while adjusting one thing at a time. For image-to-video, choose a sharp reference frame with a clear subject, ample space for motion, and an aspect ratio close to the output. Describe **how the still changes**, not merely what it shows.
+Start with 25 frames and the default 704×480 size; test composition before trying longer or larger shots. These are suggestions, not limits. Hold the seed fixed while adjusting one thing at a time. For image-to-video, choose a sharp reference frame with a clear subject, ample space for motion, and an aspect ratio close to the output. Describe **how the still changes**, not merely what it shows.
 
 Use the negative prompt for *specific* problems (for example "watermark, warped hands, flickering background"). Do not write a long contradictory list. CFG 3 is a good starting point; too much guidance may cause oversaturation, rigidity, or artifacts. Negative prompts in this studio run through CFG one-stage mode, **not** a faster distilled mode that ignores normal CFG.
 

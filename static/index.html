@@ -42,16 +42,16 @@
         <label for="negative_prompt">Things to avoid</label>
         <input id="negative_prompt" name="negative_prompt" value="blurry, distorted, watermark, text" maxlength="1000" placeholder="e.g. jitter, blur, watermark">
         <div class="triple-row">
-          <div><label for="model">Model</label><select id="model" name="model"><option value="ltx-2.3-q4">LTX-2.3 · q4 / 24 GB</option><option value="ltx-2.3-q8">LTX-2.3 · q8 / slower</option><option value="ltx-2.3-a100" selected>LTX-2.3 · A100 GPU / experimental</option></select></div>
-          <div><label for="frames">Length</label><select id="frames" name="frames"><option value="25">1 sec · 25 frames</option><option value="49" selected>2 sec · 49 frames</option><option value="73">3 sec · 73 frames</option><option value="97">4 sec · 97 frames</option></select></div>
+          <div><label for="model">Model</label><select id="model" name="model"><option value="ltx-2.3-q4">LTX-2.3 · q4 / lower memory</option><option value="ltx-2.3-q8">LTX-2.3 · q8 / higher memory</option><option value="ltx-2.3-a100" selected>LTX-2.3 · A100 GPU / experimental</option></select></div>
+          <div><label for="frames">Length <span class="optional">FRAMES</span></label><input id="frames" name="frames" type="number" value="49" min="9" step="8" required></div>
           <div><label for="seed">Seed</label><input type="number" id="seed" name="seed" value="42" min="0" max="4294967295"></div>
         </div>
-        <p class="field-hint" id="length-hint">Longer A100 shots are experimental; local q4/q8 shots remain limited to four seconds.</p>
+        <p class="field-hint" id="length-hint">49 frames = 2 seconds at 24 FPS. Use 8n + 1 frames; longer shots take more memory and time.</p>
         <p class="field-hint">A100 uploads the prompt and optional reference image to Element AI. Voice remains on this Mac; Lip-sync is not available with this model. <a href="/docs/A100.md">Setup ↗</a></p>
         <div class="range-line"><label for="guidance">Prompt guidance <span class="hint-icon" title="Classifier-free guidance: higher follows the words more closely, but may look less natural.">ⓘ</span></label><strong id="guidance-value">3.0</strong></div>
         <input type="range" id="guidance" name="guidance" min="1" max="8" step="0.5" value="3">
         <div class="scale"><span>MORE NATURAL</span><span>MORE LITERAL</span></div>
-        <details class="advanced"><summary>Frame settings <span>↗</span></summary><div class="field-row sizes"><div><label for="width">Width</label><input id="width" name="width" type="number" value="704" min="256" max="1024" step="32"></div><div><label for="height">Height</label><input id="height" name="height" type="number" value="480" min="256" max="768" step="32"></div></div><p class="field-hint">Dimensions must be multiples of 32 and no larger than 704 × 480 pixels total.</p></details>
+        <details class="advanced"><summary>Frame settings <span>↗</span></summary><div class="field-row sizes"><div><label for="width">Width</label><input id="width" name="width" type="number" value="704" min="64" step="32" required></div><div><label for="height">Height</label><input id="height" name="height" type="number" value="480" min="64" step="32" required></div></div><p class="field-hint">Width and height must be multiples of 32. Larger sizes need more memory; test on your hardware.</p></details>
 
         <div class="section-title second"><span class="step">03 / THE VOICE</span><span>Optional narrated soundtrack</span></div>
         <label for="script">Words to speak <span class="optional">OPTIONAL</span></label>

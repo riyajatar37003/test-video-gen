@@ -96,6 +96,76 @@ def test_stitch_needs_at_least_two_clips(tmp_path):
     assert not list(tmp_path.iterdir())
 
 
+def test_stitch_accepts_more_than_twenty_saved_clips(tmp_path):
+    order = []
+    for index in range(21):
+        job_id = f"{index:032x}"
+        folder = tmp_path / job_id
+        folder.mkdir()
+        (folder / "video.mp4").write_bytes(b"clip")
+        (folder / "job.json").write_text(json.dumps({"id": job_id, "status": "complete"}))
+        order.append({"job": job_id})
+    app = create_app(tmp_path)
+    queued = []
+    app.state.stitch_executor.submit = lambda fn, *args: queued.append(args)
+    with TestClient(app) as client:
+        response = client.post("/api/stitches", data={"clips": json.dumps(order)})
+    assert response.status_code == 202
+    assert len(queued[0][1]) == 21
+
+
+def test_stitch_accepts_a_clip_longer_than_ten_minutes(tmp_path, monkeypatch):
+    from studio.stitch import clip_info
+
+    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: subprocess.CompletedProcess(
+        args, 0, stdout=json.dumps({
+            "format": {"duration": "601.0"},
+            "streams": [{"codec_type": "video", "width": 3840, "height": 2160}],
+        }),
+    ))
+    assert clip_info(tmp_path / "long.mp4")["duration"] == 601.0
+
+
+def test_stitch_uses_first_clip_resolution_above_1080p(tmp_path):
+    from studio.stitch import stitch_command
+
+    paths = [tmp_path / "one.mp4", tmp_path / "two.mp4"]
+    infos = [
+        {"width": 3840, "height": 2160, "duration": 1, "audio": False},
+        {"width": 320, "height": 240, "duration": 1, "audio": False},
+    ]
+    command = stitch_command(paths, infos, tmp_path / "out.mp4")
+    assert "scale=3840:2160" in command[command.index("-filter_complex") + 1]
+
+
+def test_stitch_can_run_longer_than_ten_minutes_without_default_timeout(tmp_path, monkeypatch):
+    app_module = importlib.import_module("studio.app")
+    order = []
+    for index in range(2):
+        job_id = f"{index:032x}"
+        folder = tmp_path / job_id
+        folder.mkdir()
+        (folder / "video.mp4").write_bytes(b"clip")
+        (folder / "job.json").write_text(json.dumps({"id": job_id, "status": "complete"}))
+        order.append({"job": job_id})
+    monkeypatch.setattr(app_module, "clip_info", lambda path: {
+        "width": 320, "height": 240, "duration": 400, "audio": False,
+    })
+
+    def run_without_timeout(command, timeout=3600, on_output=None):
+        assert timeout is None
+        Path(command[-1]).write_bytes(b"long video")
+        return ""
+
+    monkeypatch.setattr(app_module, "run_command", run_without_timeout)
+    app = create_app(tmp_path)
+    app.state.stitch_executor.submit = lambda fn, *args: fn(*args)
+    with TestClient(app) as client:
+        response = client.post("/api/stitches", data={"clips": json.dumps(order)})
+    assert response.status_code == 202
+    assert response.json()["status"] == "complete"
+
+
 def test_cut_room_page_can_be_opened_without_a_gpu(tmp_path):
     with TestClient(create_app(tmp_path)) as client:
         response = client.get("/stitch")
@@ -129,6 +199,20 @@ def test_oversize_upload_does_not_leave_partial_files(tmp_path, monkeypatch):
         )
     assert response.status_code == 413
     assert not list(tmp_path.iterdir())
+
+
+def test_stitch_upload_size_can_be_configured_for_this_machine(tmp_path, monkeypatch):
+    monkeypatch.setenv("FRAMEFORGE_MAX_STITCH_CLIP_BYTES", "8")
+    with TestClient(create_app(tmp_path)) as client:
+        response = client.post(
+            "/api/stitches",
+            data={"clips": json.dumps([{"upload": 0}, {"upload": 1}])},
+            files=[
+                ("files", ("one.mp4", b"0123456789", "video/mp4")),
+                ("files", ("two.mp4", b"0123456789", "video/mp4")),
+            ],
+        )
+    assert response.status_code == 413
 
 
 def test_saved_clips_show_most_recent_first(tmp_path):

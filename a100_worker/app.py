@@ -15,9 +15,6 @@ from PIL import Image, UnidentifiedImageError
 
 from a100_worker.inference import render
 
-MAX_FRAMES = 241
-
-
 def cached_model_bytes() -> int:
     hub = Path(os.environ.get("HF_HUB_CACHE", str(Path(os.environ.get(
         "HF_HOME", str(Path.home() / ".cache" / "huggingface"),
@@ -82,7 +79,10 @@ def create_app(output_dir: Path | None = None, renderer: Callable | None = None)
 
     @app.get("/health")
     def health():
-        return {"status": "listening", "backend": "ltx-2.3-cuda", "max_frames": MAX_FRAMES}
+        return {
+            "status": "listening", "backend": "ltx-2.3-cuda",
+            "max_frames": None, "custom_resolution": True,
+        }
 
     @app.post("/jobs", status_code=202)
     async def submit(
@@ -95,10 +95,10 @@ def create_app(output_dir: Path | None = None, renderer: Callable | None = None)
             raise HTTPException(422, "Prompt or negative prompt is invalid.")
         if not 1 <= guidance <= 10 or not 0 <= seed < 2**32:
             raise HTTPException(422, "Guidance or seed is out of range.")
-        if not 9 <= frames <= MAX_FRAMES or (frames - 1) % 8:
-            raise HTTPException(422, f"Frames must be 8n + 1, between 9 and {MAX_FRAMES}.")
-        if width % 32 or height % 32 or min(width, height) < 256 or width * height > 704 * 480:
-            raise HTTPException(422, "Resolution must be multiples of 32, no larger than 704x480.")
+        if frames < 9 or (frames - 1) % 8:
+            raise HTTPException(422, "Frames must be 8n + 1, starting at 9.")
+        if width % 32 or height % 32 or min(width, height) < 64:
+            raise HTTPException(422, "Width and height must be multiples of 32 and at least 64 pixels.")
         image_data = None
         suffix = None
         if image:

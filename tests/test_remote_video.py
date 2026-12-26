@@ -86,6 +86,49 @@ def test_long_request_is_submitted_when_worker_supports_it(tmp_path):
     assert (tmp_path / "video.mp4").read_bytes() == b"ten second clip"
 
 
+def test_custom_length_is_submitted_when_worker_advertises_no_cap(tmp_path):
+    requests = []
+
+    def fake_server(request):
+        requests.append(request)
+        if request.url.path == "/health":
+            return httpx.Response(200, json={
+                "status": "listening", "max_frames": None, "custom_resolution": True,
+            })
+        if request.method == "POST":
+            return httpx.Response(202, json={"id": "custom-job"})
+        if request.url.path.endswith("/video"):
+            return httpx.Response(200, content=b"long clip")
+        return httpx.Response(200, json={"status": "complete", "logs": []})
+
+    with httpx.Client(transport=httpx.MockTransport(fake_server)) as client:
+        generate("http://127.0.0.1:8800", "A fox", "", 3, 481, 1280, 768, 5,
+                 tmp_path / "video.mp4", client=client, poll_interval=0)
+    assert b"frames=481" in requests[1].read()
+    assert b"width=1280" in requests[1].read()
+    assert (tmp_path / "video.mp4").read_bytes() == b"long clip"
+
+
+def test_custom_resolution_is_not_sent_to_older_worker(tmp_path):
+    requests = []
+
+    def fake_server(request):
+        requests.append((request.method, request.url.path))
+        if request.url.path == "/health":
+            return httpx.Response(200, json={"status": "listening", "max_frames": 241})
+        if request.method == "POST":
+            return httpx.Response(202, json={"id": "should-not-submit"})
+        if request.url.path.endswith("/video"):
+            return httpx.Response(200, content=b"video")
+        return httpx.Response(200, json={"status": "complete", "logs": []})
+
+    with httpx.Client(transport=httpx.MockTransport(fake_server)) as client:
+        with pytest.raises(RuntimeError, match="start a new A100 worker"):
+            generate("http://127.0.0.1:8800", "A fox", "", 3, 241, 1280, 768, 5,
+                     tmp_path / "video.mp4", client=client, poll_interval=0)
+    assert requests == [("GET", "/health")]
+
+
 def test_client_uploads_reference_image_to_worker(tmp_path):
     reference = tmp_path / "reference.png"
     Image.new("RGB", (32, 32), "red").save(reference)

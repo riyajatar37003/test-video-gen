@@ -20,10 +20,8 @@ and programmatic use, see the [API map](API.md) or the live
 ## Plan a sequence rather than one oversized generation
 
 1. Break a longer story into short shots, with one clear action per shot. A
-   12-second film can be three four-second shots. The Mac q4/q8 generator
-   still caps each shot at four seconds; A100 offers up to ten seconds
-   (experimental, not yet rendered at that length). Imported clips can be
-   longer.
+   12-second film can be three four-second shots. Both Mac and A100 accept
+   custom lengths, but shorter shots are easier to review and use less memory.
 2. Keep aspect ratio, frame size, subject appearance, lighting, motion direction,
    and camera language consistent across adjacent shots. Use the same seed and
    a reference frame when it helps, but neither guarantees continuity.
@@ -37,15 +35,18 @@ and programmatic use, see the [API map](API.md) or the live
    continuous music or a single long voiceover, add a soundtrack in an editor
    after stitching. Do not rely on short per-shot narration to bridge cuts.
 
-The first clip sets the output size (up to 1080p). Later clips are scaled and
+The first clip sets the output size (even width and height for H.264). Later clips are scaled and
 letterboxed without cropping. Frame rates are normalized to 24 FPS; output is
 H.264/AAC with hard cuts. Re-encoding can take time and lose a little quality,
 but is required for reliable assembly of clips with different frame sizes,
 frame rates, codecs, or missing audio. The first-clip resolution should be the
-highest useful resolution in the edit. You can combine 2-20 clips with a total
-duration below 10 minutes. Uploaded MP4/MOV files may be up to 500 MB each
-(2 GB total); uploads and the final video are saved in `.data/<stitch-id>/`.
-Leave enough disk space for both the uploads and output.
+highest useful resolution in the edit. There is no app-imposed count, duration
+or output-size ceiling; available disk, memory and FFmpeg performance still
+matter. Uploads default to 500 MB per file and 2 GB total to protect this
+unauthenticated server from filling its disk. Set `FRAMEFORGE_MAX_STITCH_CLIP_BYTES`
+and `FRAMEFORGE_MAX_STITCH_UPLOAD_BYTES` before launching the service to change
+those byte limits for your machine. Uploads and the final video are saved in
+`.data/<stitch-id>/`; leave enough disk space for both the uploads and output.
 
 FFmpeg's [concat demuxer](https://ffmpeg.org/ffmpeg-formats.html#concat)
 requires identical stream layouts, codecs, and time bases, so this editor uses

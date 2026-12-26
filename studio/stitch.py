@@ -1,6 +1,7 @@
 """Normalize mixed clips and join them without losing audio at cuts."""
 
 import json
+import math
 import subprocess
 from pathlib import Path
 
@@ -16,8 +17,8 @@ def clip_info(path: Path) -> dict:
     info = json.loads(result.stdout)
     video = next((stream for stream in info.get("streams", []) if stream["codec_type"] == "video"), None)
     duration = float(info.get("format", {}).get("duration", 0))
-    if not video or not 0 < duration <= 600:
-        raise ValueError(f"{path.name} needs a video stream and a duration under 10 minutes.")
+    if not video or not math.isfinite(duration) or duration <= 0:
+        raise ValueError(f"{path.name} needs a video stream and a positive duration.")
     return {
         "duration": duration, "width": video["width"], "height": video["height"],
         "audio": any(stream["codec_type"] == "audio" for stream in info["streams"]),
@@ -26,8 +27,8 @@ def clip_info(path: Path) -> dict:
 
 def stitch_command(paths: list[Path], infos: list[dict], output: Path) -> list[str]:
     width, height = infos[0]["width"], infos[0]["height"]
-    if width % 2 or height % 2 or max(width, height) > 1920 or width * height > 1920 * 1080:
-        raise ValueError("Put a clip at 1080p or below first to set the output resolution.")
+    if width <= 0 or height <= 0 or width % 2 or height % 2:
+        raise ValueError("The first clip needs positive, even dimensions for H.264.")
     command = ["ffmpeg", "-hide_banner", "-nostdin", "-y"]
     for path in paths:
         command.extend(["-i", str(path)])

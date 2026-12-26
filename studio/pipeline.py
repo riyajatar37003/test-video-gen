@@ -17,7 +17,6 @@ ONE_STAGE_FILES = (
     "audio_vae.safetensors", "vocoder.safetensors",
 )
 A100_MODEL = "ltx-2.3-a100"
-A100_MAX_FRAMES = 241
 VIDEO_MODELS = {
     "ltx-2.3-q4": {
         "repo": "dgrauet/ltx-2.3-mlx-q4",
@@ -120,15 +119,12 @@ class RenderRequest:
             raise ValueError("Unsupported model.")
         if not 1 <= self.guidance <= 10:
             raise ValueError("Guidance must be between 1 and 10.")
-        max_frames = A100_MAX_FRAMES if self.model == A100_MODEL else 97
-        if not 9 <= self.frames <= max_frames or (self.frames - 1) % 8:
-            raise ValueError(f"Frames must be 8n + 1, between 9 and {max_frames}.")
-        if not (256 <= self.width <= 1024 and 256 <= self.height <= 768):
-            raise ValueError("Resolution is out of supported bounds.")
+        if self.frames < 9 or (self.frames - 1) % 8:
+            raise ValueError("Frames must be 8n + 1, starting at 9.")
+        if self.width < 64 or self.height < 64:
+            raise ValueError("Width and height must be at least 64 pixels.")
         if self.width % 32 or self.height % 32:
             raise ValueError("Width and height must be divisible by 32.")
-        if self.width * self.height > 704 * 480:
-            raise ValueError("For the 24 GB preset use 704x480 or fewer pixels.")
         if not 0 <= self.seed <= 2**32 - 1:
             raise ValueError("Seed must be between 0 and 4294967295.")
 
@@ -207,7 +203,7 @@ def mux_command(video: Path, audio: Path, output: Path) -> list[str]:
 
 
 def run_command(
-    command: list[str], timeout: int = 3600,
+    command: list[str], timeout: int | None = 3600,
     on_output: Callable[[str], None] | None = None,
 ) -> str:
     try:
@@ -224,15 +220,15 @@ def run_command(
             )
             output, pending = "", ""
             decoder = codecs.getincrementaldecoder("utf-8")("replace")
-            deadline = time.monotonic() + timeout
+            deadline = time.monotonic() + timeout if timeout is not None else None
             with selectors.DefaultSelector() as selector:
                 selector.register(process.stdout, selectors.EVENT_READ)
                 try:
                     while True:
-                        remaining = deadline - time.monotonic()
-                        if remaining <= 0:
+                        remaining = deadline - time.monotonic() if deadline is not None else None
+                        if remaining is not None and remaining <= 0:
                             raise subprocess.TimeoutExpired(command, timeout)
-                        if not selector.select(min(remaining, 0.5)):
+                        if not selector.select(min(remaining, 0.5) if remaining is not None else 0.5):
                             continue
                         chunk = os.read(process.stdout.fileno(), 8192)
                         if not chunk:
@@ -248,7 +244,9 @@ def run_command(
                     if pending.strip():
                         output = (output + pending)[-3000:]
                         on_output(pending)
-                    returncode = process.wait(timeout=max(0, deadline - time.monotonic()))
+                    returncode = process.wait(
+                        timeout=max(0, deadline - time.monotonic()) if deadline is not None else None
+                    )
                 except BaseException:
                     process.kill()
                     process.wait()
