@@ -5,8 +5,9 @@ An on-device video + narrated-voice studio for Apple Silicon Macs. Text-to-video
 ## Stitch longer videos on this Mac
 
 1. If the app is not already running, run `bash scripts/run.sh` from this repo
-   and open http://127.0.0.1:8000/stitch. **Stitching existing clips does not
-   download a model or start a new video generation.**
+   and open http://127.0.0.1:8000/stitch on this Mac or
+   `http://<mac-ip>:8000/stitch` from another device on the network.
+   **Stitching existing clips does not download a model or start a new video generation.**
 2. Under **Finished Frameforge shot**, choose a completed shot from this Mac
    branch. The selector shows the type, duration, and first eight job-ID
    characters. Selecting it previews the video and shows its full path.
@@ -85,7 +86,7 @@ du -sh ~/.cache/huggingface/hub/models--mlx-community--csm-1b
 bash scripts/run.sh
 ```
 
-The CSM directory exists only after step 3 or 4; for lip sync, `.runtime/models/lipdub-lora` appears after step 4. Open http://127.0.0.1:8000/ and click **Try a sample shot**, then **Generate my scene**. The sample uses q4, 512x320, and 25 frames with no narration; to test the default voice, type a short script before generating. If you skipped any model download, the first relevant render downloads missing weights and displays approximate cache sizes. Output files live under `.data/<job-id>/`; `final.mp4` has narration (default or cloned), and `video.mp4` is the original render. Do not expose the local server to a network: it has no authentication.
+The CSM directory exists only after step 3 or 4; for lip sync, `.runtime/models/lipdub-lora` appears after step 4. Open http://127.0.0.1:8000/ on this Mac, or `http://<mac-ip>:8000/` from another device, and click **Try a sample shot**, then **Generate my scene**. The sample uses q4, 512x320, and 25 frames with no narration; to test the default voice, type a short script before generating. If you skipped any model download, the first relevant render downloads missing weights and displays approximate cache sizes. Output files live under `.data/<job-id>/`; `final.mp4` has narration (default or cloned), and `video.mp4` is the original render. The server listens on all network interfaces and has **no authentication**: anyone who can reach it can submit jobs and access videos. Use a trusted network; do not forward port 8000 to the public internet.
 
 **q8 alternative:** Use `bash scripts/download-model.sh ltx-2.3-q8` instead of step 2 (and `ltx-2.3-q8 --voice` / `ltx-2.3-q8 --lip-sync` in later steps). Its selected video weights are ~28.8 GB plus the same shared Gemma, and lip sync requires still more q8 weights; q4 is the safer choice for 24 GB. For an external SSD, offline use, retries, and exact cache paths, see [Downloading and storing models](docs/MODELS.md).
 
