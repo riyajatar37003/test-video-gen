@@ -11,12 +11,16 @@
    ```bash
    cd ~/Projects/frameforge-a100
    uv run --python cpython-3.12-macos-aarch64 --no-sync \
-     uvicorn studio.app:app --host 127.0.0.1 --port 8001
+     uvicorn studio.app:app --host 0.0.0.0 --port 8001
    ```
 
-   Open http://127.0.0.1:8001/stitch. **Stitching does not need an A100
-   tunnel or a model download.** To generate new A100 shots, use the worker
-   and tunnel setup in [docs/A100.md](docs/A100.md).
+   Open http://127.0.0.1:8001/stitch on this Mac, or
+   `http://<mac-ip>:8001/stitch` from another device on the network.
+   **Stitching does not need an A100 tunnel or a model download.**
+   This server has no authentication: anyone who can reach it can submit
+   jobs and access videos. Use a trusted network; do not expose it to the
+   public internet. To generate new A100 shots, use the worker and tunnel
+   setup in [docs/A100.md](docs/A100.md).
 2. Under **Finished Frameforge shot**, choose a completed video. The selector
    identifies cuts/shots by type, duration, and the first eight job-ID
    characters; selecting a shot previews it and shows its full file path.

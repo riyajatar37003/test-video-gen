@@ -32,7 +32,7 @@ function showBackend(model) {
   document.querySelector("#backend-label").textContent =
     remote ? "24 FPS / A100" : "24 FPS / LOCAL";
   document.querySelector("#privacy-label").textContent =
-    remote ? "ELEMENT AI · REMOTE VIDEO" : "ON YOUR MAC · PRIVATE BY DESIGN";
+    remote ? "ELEMENT AI · REMOTE VIDEO" : "ON YOUR MAC · NETWORK ACCESS";
   document.querySelector("#network-label").textContent =
     remote ? "ELEMENT AI VIDEO" : "NO CLOUD UPLOADS";
   document.querySelector("#runtime-label").textContent =

@@ -1,6 +1,8 @@
 # Frameforge endpoints (A100 UI)
 
-This branch's browser UI runs at **http://127.0.0.1:8001**. Open
+This branch's browser UI runs at **http://127.0.0.1:8001** on the host Mac,
+or `http://<mac-ip>:8001` from another device on its network. It binds to
+`0.0.0.0` and has no authentication; use a trusted network. Open
 [/docs](http://127.0.0.1:8001/docs) for the live, interactive FastAPI API
 reference, or [/openapi.json](http://127.0.0.1:8001/openapi.json) for its
 machine-readable schema. The Mac-only app is a separate server at `:8000`
